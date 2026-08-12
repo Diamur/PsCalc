@@ -1,110 +1,93 @@
-�<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PsCalc 2   T � � �! T U  CSV- W! U!  �!! U!</title>
-  <meta name="description" content=" : U T � �!
- !9   Q !!!!S X � !  � �!  W! � U �! � � U  �  Q! ! T � � �! T Q!& CSV-! �  � U    ! �!!!!! !9 � ! � � � Q! !9 ! ! T! W U!! U X   Excel.">
-  <link rel="stylesheet" href="css/style.css?v=32">
+  <title>PsCalc — Складской CSV-процессор</title>
+  <meta name="description" content="Локальный инструмент для быстрой нормализации, обогащения и преобразования складских CSV-файлов (Магнит, X5, Лента и др.) перед загрузкой в систему учёта.">
+  <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 
-  <!-- ======   R _ Y R ====== -->
+  <!-- ====== ШАПКА ====== -->
   <header class="app-header">
     <div class="container">
-      <div class="app-logo" aria-hidden="true">@_</div>
+      <div class="app-logo" aria-hidden="true">📦</div>
       <div>
         <div class="app-title">PsCalc</div>
-        <div class="app-subtitle">  T � � �! T U  CSV- W! U!  �!! U! �  : U T � �!
-  �!   �!! Q!</div>
+        <div class="app-subtitle">Складской CSV-процессор · Локальная версия</div>
       </div>
     </div>
   </header>
 
-  <!-- ======   [ Y [  � "  _ R \ " : �  � BACKDROP ====== -->
+  <!-- ====== BACKDROP ====== -->
   <div class="drawer-backdrop" id="drawer-backdrop" aria-hidden="true"></div>
 
-  <!--   �!9!! T Q -->
-  <button class="drawer-tab drawer-tab-left" id="tab-drawer-left" type="button" aria-expanded="false" aria-controls="drawer-left" aria-label=" [! T!!9!!
-   �!!! U  T Q">
-    <span class="tab-icon" aria-hidden="true">2Y"</span>
-    <span class="tab-text"> \ �!!! U  T Q</span>
+  <!-- ЯРЛЫКИ -->
+  <button class="drawer-tab drawer-tab-left" id="tab-drawer-left" type="button" aria-expanded="false" aria-controls="drawer-left" aria-label="Открыть настройки и загрузку">
+    <span class="tab-icon" aria-hidden="true">⚙️</span>
+    <span class="tab-text">Настройки</span>
   </button>
 
-  <button class="drawer-tab drawer-tab-right" id="tab-drawer-right" type="button" aria-expanded="false" aria-controls="drawer-right" aria-label=" [! T!!9!!
- !S! � U  Q!">
-    <span class="tab-icon" aria-hidden="true">2Y</span>
-    <span class="tab-text"> ! � U  Q!</span>
+  <button class="drawer-tab drawer-tab-right" id="tab-drawer-right" type="button" aria-expanded="false" aria-controls="drawer-right" aria-label="Открыть условия">
+    <span class="tab-icon" aria-hidden="true">⚡</span>
+    <span class="tab-text">Условия</span>
   </button>
 
-  <!--  : �  �!  W �  � �!
- -->
+  <!-- ЛЕВАЯ ПАНЕЛЬ -->
   <aside class="drawer drawer-left" id="drawer-left" aria-hidden="true" aria-labelledby="drawer-left-title">
     <div class="drawer-header">
-      <h2 class="drawer-title" id="drawer-left-title">  �  !9 �  Q  W �! � X �!!!9</h2>
-      <button class="btn-close-drawer" type="button" aria-label="  � T!!9!!
-  W �  � �!
-"></button>
+      <h2 class="drawer-title" id="drawer-left-title">Данные и параметры</h2>
+      <button class="btn-close-drawer" type="button" aria-label="Закрыть левую панель">✕</button>
     </div>
     <div class="drawer-content">
 
-      <!-- 222 1.  _ �! � X �!!!9 ! �!!!!! � 222 -->
+      <!-- Секция: Параметры расчёта -->
       <section class="card" aria-labelledby="params-heading" data-collapsible="params">
         <div class="card-header collapsible-header" role="button" tabindex="0" aria-expanded="true" aria-controls="content-params">
-          <div class="card-icon" aria-hidden="true">2Y"</div>
-          <h2 class="card-title" id="params-heading"> _ �! � X �!!!9 ! �!!!!! �</h2>
-          <span class="card-subtitle"> \ �!!! U  T Q  W! Q X � !!!!!  W! Q   � � �! Q Q � !9 W U �  Q!!
- ! �!!!!!�</span>
-          <button class="btn-collapse" type="button" aria-label="   �! !S!!
-/ � � �  �! !S!!
-" tabindex="-1">2X</button>
+          <div class="card-icon" aria-hidden="true">⚙️</div>
+          <h2 class="card-title" id="params-heading">Параметры расчёта</h2>
+          <span class="card-subtitle">Склад, клиент, режим вывода</span>
+          <button class="btn-collapse" type="button" aria-label="Свернуть/Развернуть" tabindex="-1">▼</button>
         </div>
-
         <div class="collapsible-content" id="content-params">
           <div class="collapsible-inner">
             <div class="params-grid" id="params-grid">
-
+              
               <div class="param-group">
-                <label class="param-label" for="param-warehouse">  Y : R </label>
-                <input class="param-input" id="param-warehouse" type="text"
-                  placeholder="   � � Q! �   � Q X �  U  �  Q � ! T � � � �2�" autocomplete="off">
+                <label class="param-label" for="param-warehouse">Склад отправления:</label>
+                <input class="param-input" type="text" id="param-warehouse" placeholder="Название склада" autocomplete="off">
               </div>
-
+              
               <div class="param-group">
-                <label class="param-label" for="param-client-source"> �  ^ [ � \ � Y  _ [ :  � Y : � " \ ^�</label>
+                <label class="param-label" for="param-client-source">Источник клиента:</label>
                 <select class="param-select" id="param-client-source">
-                  <option value="depositor"> � �  W U �! depositor (CSV)</option>
-                  <option value="manual"> !!S!! !S!</option>
+                  <option value="depositor">Имя файла (из загруженного)</option>
+                  <option value="manual">Указать вручную</option>
                 </select>
               </div>
-
+              
               <div class="param-group hidden" id="param-client-manual-group">
-                <label class="param-label" for="param-client-manual">  \ R � " \ � "  _ [ :  � Y : � " \ ^�</label>
-                <input class="param-input" id="param-client-manual" type="text"
-                  placeholder="   � � Q! �  �  �!! �  Q �  T � Q � ! �2�" autocomplete="off">
+                <label class="param-label" for="param-client-manual">Название клиента:</label>
+                <input class="param-input" type="text" id="param-client-manual" placeholder="Например: Пятерочка" autocomplete="off">
               </div>
-
+              
               <div class="param-group">
-                <label class="param-label" for="param-limit">  ^ � [ Y    ^ R  : � � "</label>
-                <input class="param-input" id="param-limit" type="number" min="1" value="200"
-                  placeholder="200">
+                <label class="param-label" for="param-limit">Лимит строк:</label>
+                <input class="param-input" type="number" id="param-limit" value="200" min="1" placeholder="200">
               </div>
-
+              
               <div class="param-group param-checkbox-group">
                 <label class="param-checkbox-label">
                   <input type="checkbox" id="param-show-all">
-                  <span> !9  �!! Q  ! � !!! U T Q</span>
+                  <span>Вывести все строк (без виртуализации)</span>
                 </label>
               </div>
               
               <div class="param-group param-checkbox-group">
                 <label class="param-checkbox-label">
                   <input type="checkbox" id="param-filters-enabled">
-                  <span title=" _ U T � �!9  �!!
- ! Q �!
-!!!9    � � V U � U  T �!&  T U � U  U T"> � Q �!
-!!!9   ! � � � Q!  �!&</span>
+                  <span>Фильтры в таблицах</span>
                 </label>
               </div>
 
@@ -113,67 +96,55 @@
         </div>
       </section>
 
-      <!-- 222 2.   � V!!S � T � CSV ( T U X W � T!  �!) 222 -->
+      <!-- Секция: Загрузка CSV -->
       <section class="card" aria-labelledby="upload-heading" data-collapsible="upload">
         <div class="card-header collapsible-header" role="button" tabindex="0" aria-expanded="true" aria-controls="content-upload">
-          <div class="card-icon" aria-hidden="true">@_</div>
-          <h2 class="card-title" id="upload-heading">  � V!!S � T � CSV</h2>
-          <button class="btn-collapse" type="button" aria-label="   �! !S!!
-/ � � �  �! !S!!
-" tabindex="-1">2X</button>
+          <div class="card-icon" aria-hidden="true">📦</div>
+          <h2 class="card-title" id="upload-heading">Загрузка CSV</h2>
+          <button class="btn-collapse" type="button" aria-label="Свернуть/Развернуть" tabindex="-1">▼</button>
         </div>
-
         <div class="collapsible-content" id="content-upload">
           <div class="collapsible-inner">
-            <div class="drop-zone" id="drop-zone" role="button" tabindex="0"
-              aria-label="  U  �  � � V!!S � T Q CSV-! �  � �.  \ � � X Q! �  Q � Q  W �! �! �!0 Q! � ! �  �.">
-              <span class="dz-icon" aria-hidden="true">@_</span>
+            <div class="drop-zone" id="drop-zone" role="button" tabindex="0">
+              <span class="dz-icon" aria-hidden="true">📁</span>
               <div class="dz-content">
-                <strong class="dz-title"> \ � � X Q! �  Q � Q  W �! �! �!0 Q! � CSV ! �  �</strong>
+                <strong class="dz-title">Выберите или перетащите CSV файл</strong>
                 <span class="dz-hint">
                   <span class="dz-tag">UTF-8</span>
                   <span class="dz-tag">UTF-8 BOM</span>
-                  <span class="dz-tag">! � � � � � Q! � �!
- ;  Q � Q ,</span>
-                  <span class="dz-tag">!! Q! � �: 1234.56  Q � Q 1234,56</span>
                 </span>
               </div>
             </div>
-
-            <input type="file" id="file-input" accept=".csv,text/csv"
-              class="sr-only" aria-hidden="true">
+            <input type="file" id="file-input" accept=".csv,text/csv" class="sr-only" aria-hidden="true">
           </div>
         </div>
       </section>
 
-      <!-- 222 3.  � ! U! X �!  Q!  U ! �  � � +  T  U W T � ! �!!!!! � 222 -->
+      <!-- Секция: Файл загружен -->
       <section class="card" id="file-info" style="display:none" aria-labelledby="fileinfo-heading" data-collapsible="fileinfo">
         <div class="card-header collapsible-header" role="button" tabindex="0" aria-expanded="true" aria-controls="content-fileinfo">
-          <div class="card-icon" aria-hidden="true">@_	</div>
-          <h2 class="card-title" id="fileinfo-heading"> � �  �  � � V!!S � � </h2>
-          <button class="btn-collapse" type="button" aria-label="   �! !S!!
-/ � � �  �! !S!!
-" tabindex="-1">2X</button>
+          <div class="card-icon" aria-hidden="true">📄</div>
+          <h2 class="card-title" id="fileinfo-heading">Файл загружен</h2>
+          <button class="btn-collapse" type="button" aria-label="Свернуть/Развернуть" tabindex="-1">▼</button>
         </div>
-
         <div class="collapsible-content" id="content-fileinfo">
           <div class="collapsible-inner">
             <div class="file-info-grid">
               <div class="info-item">
-                <span class="info-label"> � R " :</span>
-                <span class="info-value info-filename" id="info-file-name">2</span>
+                <span class="info-label">Имя файла:</span>
+                <span class="info-value info-filename" id="info-file-name">-</span>
               </div>
               <div class="info-item">
-                <span class="info-label">  ^ � [ Y   CSV</span>
-                <span class="info-value" id="info-total-rows">2</span>
+                <span class="info-label">Строк найдено:</span>
+                <span class="info-value" id="info-total-rows">-</span>
               </div>
               <div class="info-item info-errors">
-                <span class="info-label"> [  �  [ Y  _ R �  � \  R</span>
-                <span class="info-value" id="info-parse-errors">2</span>
+                <span class="info-label">Ошибок парсинга:</span>
+                <span class="info-value" id="info-parse-errors">-</span>
               </div>
               <div class="info-item">
-                <span class="info-label"> [  � R  [ ^ R \ [   ^ � [ Y</span>
-                <span class="info-value" id="info-processed-rows">2</span>
+                <span class="info-label">Обработано:</span>
+                <span class="info-value" id="info-processed-rows">-</span>
               </div>
             </div>
           </div>
@@ -183,171 +154,120 @@
     </div>
   </aside>
 
-  <!--  _! �  �!  W �  � �!
- -->
+  <!-- ПРАВАЯ ПАНЕЛЬ -->
   <aside class="drawer drawer-right" id="drawer-right" aria-hidden="true" aria-labelledby="drawer-right-title">
     <div class="drawer-header">
-      <h2 class="drawer-title" id="drawer-right-title"> ! � U  Q!  W! � U �! � � U  �  Q!</h2>
-      <button class="btn-add-condition" id="btn-add-condition" type="button">
-        +   U � �  Q!!
- !S! � U  Q �
-      </button>
-      <button class="btn-close-drawer" type="button" aria-label="  � T!!9!!
-  W �  � �!
-"></button>
+      <h2 class="drawer-title" id="drawer-right-title">Условия преобразования</h2>
+      <button class="btn-add-condition" id="btn-add-condition" type="button">+ Добавить условие</button>
+      <button class="btn-close-drawer" type="button" aria-label="Закрыть правую панель">✕</button>
     </div>
     <div class="drawer-content">
-      <!-- 222 4.  ! � U  Q!  W! � U �! � � U  �  Q! 222 -->
       <section id="conditions-section" style="display:none" class="drawer-conditions-wrap">
-        <div id="conditions-list" aria-live="polite">
-          <!--  Y �!! U!! T Q !S! � U  Q   V �  �! Q!!S!!!! !! �! � � ConditionUI.render() -->
-        </div>
+        <div id="conditions-list" aria-live="polite"></div>
 
         <div class="calc-bar">
           <button class="btn btn-primary" id="btn-calculate" type="button">
-            <span class="btn-icon" aria-hidden="true">2�</span>
-             !9 W U �  Q!!
- ! �!!!!!
+            <span class="btn-icon" aria-hidden="true">▶</span>
+            ВЫПОЛНИТЬ РАСЧЁТ
           </button>
         </div>
       </section>
     </div>
   </aside>
 
-  <!-- ======  [  \ [  \ [ "  Y [ \ ^ " \ ^ ====== -->
+  <!-- ====== ОСНОВНОЙ БЛОК ====== -->
   <main class="main-content" role="main">
     <div class="container">
 
-      <!-- 222  ! �!!S!  Q  U!� Q � T Q ( V � U � � �!
- !9 �) 222 -->
+      <!-- СТРОКА СТАТУСА И ОШИБОК -->
       <div class="status-bar" id="status-bar" role="status" aria-live="polite" style="display:none">
         <span class="spinner" aria-hidden="true"></span>
         <span id="status-text"></span>
       </div>
 
       <div class="error-message" id="error-message" role="alert" style="display:none">
-        <span class="error-icon" aria-hidden="true">2Y�</span>
+        <span class="error-icon" aria-hidden="true">⚠️</span>
         <span id="error-text"></span>
       </div>
 
-      <!-- 222 5.  _! U! X U!!  � �  !9!& (  T � � � T Q) 222 -->
+      <!-- ТАБЛИЦЫ ПРЕДПРОСМОТРА -->
       <section class="card" id="preview-section" style="display:none" aria-labelledby="preview-heading">
 
-        <!--  ^ � � � �! -->
-        <div class="tabs-bar" role="tablist" aria-label=" _! U! X U!!  � �  !9!&">
+        <div class="tabs-bar" role="tablist" aria-label="Вкладки таблиц">
           <div class="tabs-buttons">
-            <button class="tab-btn tab-btn-active" id="tab-btn-original"
-              role="tab" aria-selected="true" aria-controls="tab-panel-original">
-               [! Q V Q  � �!
-  �! ! � � � Q!  �
+            <button class="tab-btn tab-btn-active" id="tab-btn-original" role="tab" aria-selected="true" aria-controls="tab-panel-original">
+              Оригинальная таблица
               <span class="tab-count" id="tab-count-original"></span>
             </button>
-            <button class="tab-btn" id="tab-btn-result"
-              role="tab" aria-selected="false" aria-controls="tab-panel-result" disabled>
-               � � �!S �!
-! �! ! �!!!!! �
+            <button class="tab-btn" id="tab-btn-result" role="tab" aria-selected="false" aria-controls="tab-panel-result" disabled>
+              Результат расчёта
               <span class="tab-count" id="tab-count-result"></span>
             </button>
           </div>
-          <div id="global-search-columns" class="gs-columns-panel"></div>
-          <div class="global-search-wrapper">
-            <input type="text" id="global-search-input" class="global-search-input" placeholder=" _ U Q! T  W U  ! �  ! � � � Q!  �..." aria-label="  � U � � �!
- !9   W U Q! T">
-            <button id="global-search-clear" class="gs-clear-btn" type="button" aria-label=" [!! Q!! Q!!
-  W U Q! T" style="display:none;"></button>
-            <button id="global-search-btn" class="gs-submit-btn" type="button" aria-label=" �! T �!!
-">@_</button>
-          </div>
-          <div class="global-replace-wrapper" style="display: flex; gap: 8px; margin-left: 12px; align-items: center;">
-            <input type="text" id="global-replace-input" class="global-search-input" style="width: 160px;" placeholder="  � X �  Q!!
-   �..." aria-label="  � X �  Q!!
-   �" disabled>
-            <button id="btn-global-replace" class="btn btn-primary btn-sm" style="height: 36px;" disabled>  � X �  Q!!
-</button>
+          
+          <div class="condition-header-btns">
+            <div id="global-search-columns" class="gs-columns-panel"></div>
+            
+            <div class="global-search-wrapper">
+              <input type="text" id="global-search-input" class="global-search-input" placeholder="Поиск по всей таблице..." aria-label="Поиск">
+              <button id="global-search-clear" class="gs-clear-btn" type="button" aria-label="Очистить поиск" style="display:none;">✕</button>
+              <button id="global-search-btn" class="gs-submit-btn" type="button" aria-label="Искать">🔍</button>
+            </div>
+            
+            <input type="text" id="global-replace-input" class="cond-input" placeholder="Заменить на..." aria-label="Заменить на" disabled>
+            
+            <button id="btn-global-replace" class="btn btn-primary" disabled>Заменить</button>
           </div>
         </div>
 
         <div class="filters-bar" id="filters-bar" style="display:none; margin-bottom: 12px; justify-content: flex-end;">
-          <button class="btn btn-danger" id="btn-reset-filters" type="button" style="padding: 6px 12px; font-size: 13px;">
-            2Z"   �! U! Q!!
-  ! � ! Q �!
-!!!9
-          </button>
+          <button class="btn btn-danger" id="btn-reset-filters" type="button" style="padding: 6px 12px; font-size: 13px;">✕ Сбросить все фильтры</button>
         </div>
 
-        <!--   T � � � T �:  [! Q V Q  � �!
-  �! ! � � � Q!  � -->
-        <div class="tab-panel" id="tab-panel-original"
-          role="tabpanel" aria-labelledby="tab-btn-original">
+        <div class="tab-panel" id="tab-panel-original" role="tabpanel" aria-labelledby="tab-btn-original">
           <div id="original-preview-container"></div>
         </div>
 
-        <!--   T � � � T �:  � � �!S �!
-! �! ! �!!!!! � -->
-        <div class="tab-panel" id="tab-panel-result" style="display:none"
-          role="tabpanel" aria-labelledby="tab-btn-result">
-
-          <div class="actions-bar" id="download-bar" style="display:none;margin-bottom:16px;">
+        <div class="tab-panel" id="tab-panel-result" style="display:none" role="tabpanel" aria-labelledby="tab-btn-result">
+          <div class="actions-bar" id="download-bar" style="display:none; margin-bottom:16px;">
             <button class="btn btn-success" id="btn-download" type="button">
-              <span class="btn-icon" aria-hidden="true">2�!</span>
-                T �!! �!!
- Excel (.xlsx)
+              <span class="btn-icon" aria-hidden="true">⬇️</span>
+              Скачать Excel (.xlsx)
             </button>
           </div>
-
           <div id="result-preview-container"></div>
         </div>
 
       </section>
 
-    </div><!-- /container -->
+    </div>
   </main>
 
-  <!-- ======   Y � � _ ^ � (!!! U V Q   W U!! � U T  � � V!!S � T Q) ====== -->
-  <script src="lib/xlsx.full.min.js"></script>
+  <!-- МОДАЛЬНОЕ ОКНО ПОДТВЕРЖДЕНИЯ ЗАМЕНЫ -->
   <div id="replace-confirm-modal" class="drawer-backdrop" style="display:none; z-index: 2000; align-items: center; justify-content: center;">
     <div style="background: var(--bg-surface); padding: 24px; border-radius: 12px; width: 400px; box-shadow: var(--shadow-lg);">
-      <h3 style="margin-bottom: 16px; font-size: 18px;"> _ U �!  �! � � �  Q �  � � X � !9</h3>
+      <h3 style="margin-bottom: 16px; font-size: 18px;">Подтверждение замены</h3>
       <div id="replace-confirm-text" style="margin-bottom: 24px; font-size: 14px; line-height: 1.5;"></div>
       <div style="display: flex; gap: 12px; justify-content: flex-end;">
-        <button id="btn-replace-cancel" class="btn btn-secondary"> [! X �  �</button>
-        <button id="btn-replace-confirm" class="btn btn-primary">  � X �  Q!!
-</button>
+        <button id="btn-replace-cancel" class="btn btn-secondary">Отмена</button>
+        <button id="btn-replace-confirm" class="btn btn-primary">Заменить</button>
       </div>
     </div>
   </div>
 
-  <script src="js/config.js?v=32"></script>
-  <script src="js/normalizer.js?v=32"></script>
-  <script src="js/rules.js?v=32"></script>
-  <script src="js/transformer.js?v=32"></script>      <!--  U W! � � � �! �! OUTPUT_COLUMNS -->
-  <script src="js/conditionEngine.js?v=32"></script>  <!--  Q! W U �!
- �!S �! OUTPUT_COLUMNS -->
-  <script src="js/conditionUI.js?v=32"></script>       <!--  Q! W U �!
- �!S �! OUTPUT_COLUMNS -->
-  <script src="js/csvParser.js?v=32"></script>
-  <script src="js/tableController.js?v=32"></script>
-  <script src="js/preview.js?v=32"></script>
-  <script src="js/exporter.js?v=32"></script>
-  <script src="js/collapsible.js?v=32"></script>
-  <script src="js/drawerController.js?v=32"></script>
-  <script src="js/app.js?v=32"></script>
-
-  <!-- ====== TEST HELPER ====== -->
-  <script>
-    function loadTestCsv(url) {
-      fetch(url)
-        .then(r => r.blob())
-        .then(blob => {
-          const fname = url.split('/').pop();
-          const file  = new File([blob], fname, { type: 'text/csv' });
-          handleFile(file);
-        });
-    }
-  </script>
-  <button id="btn-test-load"
-    style="position:fixed;bottom:12px;right:12px;z-index:9999;"
-    onclick="loadTestCsv('/test_small.csv')">@_�   � V!!S � Q!!
- ! �!!</button>
+  <!-- ПОДКЛЮЧЕНИЕ СКРИПТОВ -->
+  <script src="lib/xlsx.full.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/normalizer.js"></script>
+  <script src="js/rules.js"></script>
+  <script src="js/transformer.js"></script>
+  <script src="js/conditionEngine.js"></script>
+  <script src="js/conditionUI.js"></script>
+  <script src="js/csvParser.js"></script>
+  <script src="js/exporter.js"></script>
+  <script src="js/tableController.js"></script>
+  <script src="js/drawerController.js"></script>
+  <script src="js/collapsible.js"></script>
+  <script src="js/app.js"></script>
 </body>
 </html>
