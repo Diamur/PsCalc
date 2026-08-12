@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PsCalc — Складской CSV-процессор</title>
+  <meta name="description" content="Локальный инструмент для быстрой нормализации, обогащения и преобразования складских CSV-файлов (Магнит, X5, Лента и др.) перед загрузкой в систему учёта.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- ====== ШАПКА ====== -->
+  <header class="app-header">
+    <div class="container">
+      <div class="app-logo" aria-hidden="true">📦</div>
+      <div>
+        <div class="app-title">PsCalc</div>
+        <div class="app-subtitle">Складской CSV-процессор · Локальная версия</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ====== BACKDROP ====== -->
+  <div class="drawer-backdrop" id="drawer-backdrop" aria-hidden="true"></div>
+
+  <!-- ЯРЛЫКИ -->
+  <button class="drawer-tab drawer-tab-left" id="tab-drawer-left" type="button" aria-expanded="false" aria-controls="drawer-left" aria-label="Открыть настройки и загрузку">
+    <span class="tab-icon" aria-hidden="true">⚙️</span>
+    <span class="tab-text">Настройки</span>
+  </button>
+
+  <button class="drawer-tab drawer-tab-right" id="tab-drawer-right" type="button" aria-expanded="false" aria-controls="drawer-right" aria-label="Открыть условия">
+    <span class="tab-icon" aria-hidden="true">⚡</span>
+    <span class="tab-text">Условия</span>
+  </button>
+
+  <!-- ЛЕВАЯ ПАНЕЛЬ -->
+  <aside class="drawer drawer-left" id="drawer-left" aria-hidden="true" aria-labelledby="drawer-left-title">
+    <div class="drawer-header">
+      <h2 class="drawer-title" id="drawer-left-title">Данные и параметры</h2>
+      <button class="btn-close-drawer" type="button" aria-label="Закрыть левую панель">✕</button>
+    </div>
+    
+    <div class="drawer-content drawer-scrollable">
+      <!-- Секция: Параметры расчёта -->
+      <div class="card" data-collapsible="params">
+        <div class="card-header collapsible-header" tabindex="0" role="button">
+          <h2 class="card-title">Параметры расчёта</h2>
+          <button class="btn-collapse" tabindex="-1" type="button" aria-hidden="true">▼</button>
+        </div>
+        <div class="card-body collapsible-content">
+          <div class="form-group">
+            <label for="param-warehouse">Склад отправления:</label>
+            <input type="text" id="param-warehouse" class="form-control" placeholder="Название склада">
+          </div>
+          <div class="form-group">
+            <label for="param-client-source">Источник клиента:</label>
+            <select id="param-client-source" class="form-control">
+              <option value="depositor">Имя файла (из загруженного)</option>
+              <option value="manual">Указать вручную</option>
+            </select>
+          </div>
+          <div class="form-group hidden" id="param-client-manual-group">
+            <label for="param-client-manual">Название клиента:</label>
+            <input type="text" id="param-client-manual" class="form-control" placeholder="Например: Пятерочка">
+          </div>
+          
+          <hr style="margin: 16px 0; border: none; border-top: 1px solid var(--border);">
+          
+          <div class="form-group" style="display: flex; gap: 12px; align-items: center; margin-bottom: 12px;">
+            <label for="param-limit" style="margin-bottom: 0;">Лимит строк:</label>
+            <input type="number" id="param-limit" class="form-control" value="200" min="1" style="width: 80px; padding: 4px 8px; height: 32px;">
+          </div>
+          <div class="form-group">
+            <label style="display: flex; align-items: center; gap: 8px; font-weight: normal; cursor: pointer;">
+              <input type="checkbox" id="param-show-all">
+              <span>Вывести все строки (виртуализация)</span>
+            </label>
+          </div>
+          <div class="form-group mb-0">
+            <label style="display: flex; align-items: center; gap: 8px; font-weight: normal; cursor: pointer;">
+              <input type="checkbox" id="param-filters-enabled">
+              <span>Фильтры в таблицах</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Секция: Загрузка CSV -->
+      <div class="card" data-collapsible="csv">
+        <div class="card-header collapsible-header" tabindex="0" role="button">
+          <h2 class="card-title">Загрузка CSV</h2>
+          <button class="btn-collapse" tabindex="-1" type="button" aria-hidden="true">▼</button>
+        </div>
+        <div class="card-body collapsible-content">
+          <div class="drop-zone" id="drop-zone" tabindex="0" role="button">
+            <p>Перетащите CSV-файл сюда<br>или нажмите для выбора</p>
+            <input type="file" id="file-input" accept=".csv" class="file-input-hidden" tabindex="-1">
+          </div>
+          <div id="error-message" class="alert alert-danger" aria-live="assertive" style="display:none;">
+            <strong>Ошибка загрузки:</strong> <span id="error-text"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Секция: Файл загружен -->
+      <div class="card" id="file-info" style="display:none;" data-collapsible="file">
+        <div class="card-header collapsible-header" tabindex="0" role="button">
+          <h2 class="card-title">Файл загружен</h2>
+          <button class="btn-collapse" tabindex="-1" type="button" aria-hidden="true">▼</button>
+        </div>
+        <div class="card-body collapsible-content">
+          <p class="info-row"><span class="info-label">Имя файла:</span> <strong id="info-file-name" class="info-value"></strong></p>
+          <p class="info-row"><span class="info-label">Строк найдено:</span> <strong id="info-total-rows" class="info-value"></strong></p>
+          <p class="info-row text-danger" id="info-parse-errors" style="display:none;"></p>
+          <div class="mt-3">
+            <button class="btn btn-primary btn-block" id="btn-calculate" type="button">ВЫПОЛНИТЬ РАСЧЁТ</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ПРАВАЯ ПАНЕЛЬ -->
+  <aside class="drawer drawer-right" id="drawer-right" aria-hidden="true" aria-labelledby="drawer-right-title">
+    <div class="drawer-header">
+      <h2 class="drawer-title" id="drawer-right-title">Условия преобразования</h2>
+      <button class="btn-close-drawer" type="button" aria-label="Закрыть правую панель">✕</button>
+    </div>
+    <div class="drawer-content drawer-scrollable">
+      <!-- Секция: Условия -->
+      <div class="card" id="conditions-section" data-collapsible="conditions">
+        <div class="card-header collapsible-header" tabindex="0" role="button">
+          <h2 class="card-title">Условия</h2>
+          <button class="btn-collapse" tabindex="-1" type="button" aria-hidden="true">▼</button>
+        </div>
+        <div class="card-body collapsible-content">
+          <button class="btn btn-secondary btn-block mb-3" id="btn-add-condition" type="button">+ Добавить условие</button>
+          <div id="conditions-list" class="conditions-list"></div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- СТРОКА СТАТУСА -->
+  <div class="status-bar" id="status-bar" aria-live="polite">
+    <div class="container" id="status-text">Готово к работе.</div>
+  </div>
+
+  <!-- ОСНОВНОЙ БЛОК ТАБЛИЦ -->
+  <main class="main-content" id="preview-section" style="display:none;">
+    <div class="container-fluid">
+      
+      <div class="table-controls">
+        <div class="tabs" role="tablist">
+          <button class="tab-btn tab-btn-active" id="tab-btn-original" type="button" role="tab" aria-selected="true" aria-controls="tab-panel-original">
+            Оригинальная таблица
+            <span class="tab-count" id="tab-count-original"></span>
+          </button>
+          <button class="tab-btn" id="tab-btn-result" type="button" role="tab" aria-selected="false" aria-controls="tab-panel-result" disabled>
+            Результат расчёта
+            <span class="tab-count" id="tab-count-result"></span>
+          </button>
+        </div>
+
+        <div id="global-search-columns" class="gs-columns-panel"></div>
+
+        <div class="global-search-wrapper" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+          <div style="display: flex; gap: 4px; align-items: center;">
+            <input type="text" id="global-search-input" class="global-search-input" placeholder="Поиск по всей таблице..." aria-label="Глобальный поиск">
+            <button id="global-search-clear" class="gs-clear-btn" type="button" aria-label="Очистить поиск" style="display:none;">✕</button>
+            <button id="global-search-btn" class="gs-submit-btn" type="button" aria-label="Искать">🔍</button>
+          </div>
+          
+          <div class="global-replace-wrapper" style="display: flex; gap: 8px; margin-left: 12px; align-items: center;">
+            <input type="text" id="global-replace-input" class="global-search-input" style="width: 160px;" placeholder="Заменить на..." aria-label="Заменить на" disabled>
+            <button id="btn-global-replace" class="btn btn-primary btn-sm" style="height: 36px;" disabled>Заменить</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="filters-bar" id="filters-bar" style="display:none; margin-bottom: 12px; justify-content: flex-end;">
+        <button class="btn btn-danger" id="btn-reset-filters" type="button" style="padding: 6px 12px; font-size: 13px;">
+          ✕ Сбросить все фильтры
+        </button>
+      </div>
+
+      <div class="tab-panel" id="tab-panel-original" role="tabpanel" aria-labelledby="tab-btn-original">
+        <div id="original-preview-container"></div>
+      </div>
+
+      <div class="tab-panel" id="tab-panel-result" role="tabpanel" aria-labelledby="tab-btn-result" style="display:none;">
+        <div id="result-preview-container"></div>
+      </div>
+      
+      <div id="download-bar" class="download-bar" style="display:none; justify-content: flex-end; margin-top: 16px;">
+        <div class="info-row" style="margin-bottom:0; margin-right: 16px; display: flex; align-items: center;">
+          <span class="info-label" style="margin-right: 8px;">Строк к выгрузке:</span>
+          <strong id="info-processed-rows" class="info-value"></strong>
+        </div>
+        <button class="btn btn-success" id="btn-download" type="button">Скачать Excel (.xlsx)</button>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- МОДАЛЬНОЕ ОКНО ПОДТВЕРЖДЕНИЯ ЗАМЕНЫ -->
+  <div id="replace-confirm-modal" class="modal-overlay" style="display:none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 10000; align-items: center; justify-content: center;">
+    <div class="modal-content" style="background: #fff; padding: 24px; border-radius: 8px; max-width: 400px; width: 100%; box-shadow: 0 4px 12px rgba(0,0,0,0.15);">
+      <h3 class="modal-title" style="margin-top:0; font-size: 18px; color: #333; margin-bottom: 16px;">Подтверждение замены</h3>
+      <p id="replace-confirm-text" style="color: #444; margin-bottom: 24px; line-height: 1.5; font-size: 14px;"></p>
+      <div class="modal-actions" style="display: flex; gap: 12px; justify-content: flex-end;">
+        <button class="btn btn-secondary" id="btn-replace-cancel">Отмена</button>
+        <button class="btn btn-danger" id="btn-replace-confirm">Заменить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ПОДКЛЮЧЕНИЕ СКРИПТОВ -->
+  <script src="lib/xlsx.full.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/normalizer.js"></script>
+  <script src="js/rules.js"></script>
+  <script src="js/transformer.js"></script>
+  <script src="js/conditionEngine.js"></script>
+  <script src="js/conditionUI.js"></script>
+  <script src="js/csvParser.js"></script>
+  <script src="js/exporter.js"></script>
+  <script src="js/tableController.js"></script>
+  <script src="js/drawerController.js"></script>
+  <script src="js/collapsible.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

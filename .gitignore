@@ -1,0 +1,9 @@
+﻿*.xlsx
+*.csv
+!test_small.csv
+test_generator.html
+test_unit*.js
+walkthrough.md
+implementation_plan.md
+task.md
+index.corrupted-backup.html
