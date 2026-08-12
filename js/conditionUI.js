@@ -22,6 +22,217 @@ const ConditionUI = (() => {
   let csvHeaders         = [];    // заголовки загруженного CSV
   let onConditionsChange = null;  // callback: fn(conditions[]) → void
 
+  const PROFILES_STORAGE_KEY = 'pscalc.conditionProfiles.v1';
+  let currentProfileId = null;
+
+  // ================================================================
+  // ПРОФИЛИ УСЛОВИЙ (localStorage)
+  // ================================================================
+
+  function getProfiles() {
+    try {
+      const raw = localStorage.getItem(PROFILES_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+      console.error('[ConditionUI] Ошибка чтения профилей из localStorage:', e);
+      return [];
+    }
+  }
+
+  function saveProfilesToStorage(profiles) {
+    try {
+      localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(profiles));
+    } catch (e) {
+      console.error('[ConditionUI] Ошибка сохранения профилей в localStorage:', e);
+    }
+  }
+
+  function saveProfile(name, id = null) {
+    const trimmedName = (name || '').trim();
+    if (!trimmedName) {
+      if (window.showError) window.showError('Название профиля не может быть пустым.');
+      return null;
+    }
+
+    const profiles = getProfiles();
+    const now = new Date().toISOString();
+    let targetId = id !== null ? id : currentProfileId;
+
+    const existingIndex = profiles.findIndex(p => p.name.toLowerCase() === trimmedName.toLowerCase());
+    if (existingIndex >= 0 && profiles[existingIndex].id !== targetId) {
+      const conf = window.confirm(`Профиль с названием «${trimmedName}» уже существует. Перезаписать его?`);
+      if (!conf) return null;
+      targetId = profiles[existingIndex].id;
+    }
+
+    let profileObj = null;
+    if (targetId) {
+      const idx = profiles.findIndex(p => p.id === targetId);
+      if (idx >= 0) {
+        profiles[idx].name = trimmedName;
+        profiles[idx].updatedAt = now;
+        profiles[idx].conditions = JSON.parse(JSON.stringify(conditions));
+        profileObj = profiles[idx];
+      }
+    }
+
+    if (!profileObj) {
+      targetId = 'prof_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+      profileObj = {
+        id: targetId,
+        name: trimmedName,
+        createdAt: now,
+        updatedAt: now,
+        conditions: JSON.parse(JSON.stringify(conditions))
+      };
+      profiles.push(profileObj);
+    }
+
+    saveProfilesToStorage(profiles);
+    currentProfileId = targetId;
+    updateProfileUI();
+    return profileObj;
+  }
+
+  function loadProfile(id) {
+    if (!id) {
+      currentProfileId = null;
+      updateProfileUI();
+      return null;
+    }
+    const profiles = getProfiles();
+    const target = profiles.find(p => p.id === id);
+    if (!target) {
+      if (window.showError) window.showError('Профиль не найден.');
+      currentProfileId = null;
+      updateProfileUI();
+      return null;
+    }
+
+    conditions = JSON.parse(JSON.stringify(target.conditions || []));
+    currentProfileId = id;
+    render();
+    notify();
+    updateProfileUI();
+    return target;
+  }
+
+  function deleteProfile(id = null) {
+    const targetId = id !== null ? id : currentProfileId;
+    if (!targetId) return false;
+
+    let profiles = getProfiles();
+    const target = profiles.find(p => p.id === targetId);
+    if (!target) return false;
+
+    profiles = profiles.filter(p => p.id !== targetId);
+    saveProfilesToStorage(profiles);
+
+    if (currentProfileId === targetId) {
+      currentProfileId = null;
+    }
+    updateProfileUI();
+    return true;
+  }
+
+  function updateProfileUI() {
+    const selectEl = document.getElementById('profile-select');
+    const deleteBtn = document.getElementById('btn-profile-delete');
+    if (!selectEl) return;
+
+    const profiles = getProfiles();
+    let html = '<option value="">— Новый набор —</option>';
+    profiles.forEach(p => {
+      const selected = p.id === currentProfileId ? 'selected' : '';
+      html += `<option value="${escAttr(p.id)}" ${selected}>${escHtml(p.name)}</option>`;
+    });
+    selectEl.innerHTML = html;
+
+    if (deleteBtn) {
+      deleteBtn.disabled = !currentProfileId;
+    }
+  }
+
+  function initProfileControls() {
+    const selectEl = document.getElementById('profile-select');
+    const saveBtn = document.getElementById('btn-profile-save');
+    const saveAsBtn = document.getElementById('btn-profile-save-as');
+    const deleteBtn = document.getElementById('btn-profile-delete');
+
+    if (selectEl) {
+      selectEl.addEventListener('change', () => {
+        const val = selectEl.value;
+        if (!val) {
+          currentProfileId = null;
+          updateProfileUI();
+        } else {
+          loadProfile(val);
+        }
+      });
+    }
+
+    if (saveBtn) {
+      saveBtn.addEventListener('click', () => {
+        if (currentProfileId) {
+          const profiles = getProfiles();
+          const p = profiles.find(item => item.id === currentProfileId);
+          if (p) {
+            const conf = window.confirm(`Перезаписать профиль «${p.name}»?`);
+            if (conf) {
+              saveProfile(p.name, currentProfileId);
+              if (window.showStatus) window.showStatus(`Профиль «${p.name}» сохранён`, 'done');
+            }
+            return;
+          }
+        }
+        const name = window.prompt('Введите название профиля условий:', '');
+        if (name !== null && name.trim()) {
+          const saved = saveProfile(name);
+          if (saved && window.showStatus) {
+            window.showStatus(`Профиль «${saved.name}» сохранён`, 'done');
+          }
+        }
+      });
+    }
+
+    if (saveAsBtn) {
+      saveAsBtn.addEventListener('click', () => {
+        let defaultName = '';
+        if (currentProfileId) {
+          const profiles = getProfiles();
+          const p = profiles.find(item => item.id === currentProfileId);
+          if (p) defaultName = p.name + ' (копия)';
+        }
+        const name = window.prompt('Сохранить новый профиль как:', defaultName);
+        if (name !== null && name.trim()) {
+          const saved = saveProfile(name, null);
+          if (saved && window.showStatus) {
+            window.showStatus(`Профиль «${saved.name}» сохранён`, 'done');
+          }
+        }
+      });
+    }
+
+    if (deleteBtn) {
+      deleteBtn.addEventListener('click', () => {
+        if (!currentProfileId) return;
+        const profiles = getProfiles();
+        const p = profiles.find(item => item.id === currentProfileId);
+        if (p) {
+          const conf = window.confirm(`Удалить профиль «${p.name}»?`);
+          if (conf) {
+            deleteProfile(currentProfileId);
+            if (window.showStatus) window.showStatus(`Профиль «${p.name}» удалён`, 'info');
+          }
+        }
+      });
+    }
+
+    updateProfileUI();
+  }
+
   // ================================================================
   // ОПИСАНИЕ ОПЕРАЦИЙ
   // ================================================================
@@ -50,10 +261,6 @@ const ConditionUI = (() => {
         resultValue: ''
       }),
     },
-    // Будущие операции:
-    // 'assign':    { label: 'Присвоить значение',   defaultParameters: () => ({...}) },
-    // 'concat':    { label: 'Объединить поля',       defaultParameters: () => ({...}) },
-    // 'condition': { label: 'Условие IF / ELSE',     defaultParameters: () => ({...}) },
   };
 
   const OUTPUT_TYPE_OPTIONS = [
@@ -70,6 +277,7 @@ const ConditionUI = (() => {
     onConditionsChange = onChangeCb || null;
     const addBtn = document.getElementById('btn-add-condition');
     if (addBtn) addBtn.addEventListener('click', addCondition);
+    initProfileControls();
     render();
   }
 
@@ -161,27 +369,35 @@ const ConditionUI = (() => {
   function buildCard(cond, idx) {
     const total = conditions.length;
     const num   = idx + 1;
+    const isCollapsed = !!cond.collapsed;
 
     const card = document.createElement('div');
-    card.className   = 'condition-card';
+    card.className   = `condition-card ${isCollapsed ? 'collapsed' : ''}`;
     card.dataset.id  = cond.id;
 
+    const opLabel = OPERATION_DEFS[cond.operation]?.label || cond.operation;
+    const summaryText = isCollapsed
+      ? `<small class="cond-collapsed-summary">(${escHtml(cond.sourceField || 'без поля')} — ${escHtml(opLabel)})</small>`
+      : '';
+
     card.innerHTML = `
-      <div class="condition-header">
+      <div class="condition-header" onclick="ConditionUI._toggleCollapse('${cond.id}', event)">
         <div class="condition-badge">${num}</div>
-        <span class="condition-title">Условие ${num}</span>
+        <span class="condition-title">Условие ${num} ${summaryText}</span>
         <div class="condition-header-btns">
+          <button class="cond-toggle-btn" title="${isCollapsed ? 'Развернуть' : 'Свернуть'}"
+            onclick="ConditionUI._toggleCollapse('${cond.id}', event)">${isCollapsed ? '▼' : '▲'}</button>
           <button class="cond-move-btn" title="Переместить вверх"
             ${idx === 0 ? 'disabled' : ''}
-            onclick="ConditionUI._moveUp('${cond.id}')">↑</button>
+            onclick="ConditionUI._moveUp('${cond.id}', event)">↑</button>
           <button class="cond-move-btn" title="Переместить вниз"
             ${idx === total - 1 ? 'disabled' : ''}
-            onclick="ConditionUI._moveDown('${cond.id}')">↓</button>
+            onclick="ConditionUI._moveDown('${cond.id}', event)">↓</button>
           <button class="cond-delete-btn"
-            onclick="ConditionUI._removeCondition('${cond.id}')">✕ Удалить</button>
+            onclick="ConditionUI._removeCondition('${cond.id}', event)">✕ Удалить</button>
         </div>
       </div>
-      <div class="condition-body">${buildBody(cond)}</div>
+      <div class="condition-body" style="${isCollapsed ? 'display:none;' : ''}">${buildBody(cond)}</div>
     `;
 
     return card;
@@ -338,22 +554,33 @@ const ConditionUI = (() => {
   function buildSourceOptions(selected) {
     let html = '';
 
+    const isHeaderPresent = csvHeaders.includes(selected);
+    const isOutputPresent = typeof OUTPUT_COLUMNS !== 'undefined' && OUTPUT_COLUMNS.some(col => col.key === selected && col.key !== 'emptyColumn1' && col.key !== 'emptyColumn2');
+    const isMissingField = selected && !isHeaderPresent && !isOutputPresent;
+
     // Группа 1: исходные поля CSV (динамические)
     html += '<optgroup label="Исходные поля CSV">';
+    if (isMissingField) {
+      html += `<option value="${escAttr(selected)}" selected style="color:#cf222e;font-weight:bold;">⚠️ ${escHtml(selected)} (не найдено в CSV)</option>`;
+    }
     if (csvHeaders.length === 0) {
-      html += '<option value="" disabled>— CSV не загружен —</option>';
+      if (!isMissingField) {
+        html += '<option value="" disabled>— CSV не загружен —</option>';
+      }
     } else {
       for (const h of csvHeaders) {
-        html += `<option value="${escAttr(h)}" ${h === selected ? 'selected' : ''}>${escHtml(h)}</option>`;
+        html += `<option value="${escAttr(h)}" ${h === selected && !isMissingField ? 'selected' : ''}>${escHtml(h)}</option>`;
       }
     }
     html += '</optgroup>';
 
     // Группа 2: рассчитанные поля (результаты предыдущих условий)
     html += '<optgroup label="Рассчитанные поля (для цепочки)">';
-    for (const col of OUTPUT_COLUMNS) {
-      if (col.key === 'emptyColumn1' || col.key === 'emptyColumn2') continue;
-      html += `<option value="${escAttr(col.key)}" ${col.key === selected ? 'selected' : ''}>${escHtml(col.label)}</option>`;
+    if (typeof OUTPUT_COLUMNS !== 'undefined') {
+      for (const col of OUTPUT_COLUMNS) {
+        if (col.key === 'emptyColumn1' || col.key === 'emptyColumn2') continue;
+        html += `<option value="${escAttr(col.key)}" ${col.key === selected ? 'selected' : ''}>${escHtml(col.label)}</option>`;
+      }
     }
     html += '</optgroup>';
 
@@ -379,9 +606,36 @@ const ConditionUI = (() => {
   // Публичны, чтобы глобальный ConditionUI их видел.
   // ================================================================
 
-  function _moveUp(id)          { moveUp(id); }
-  function _moveDown(id)        { moveDown(id); }
-  function _removeCondition(id) { removeCondition(id); }
+  function toggleCollapse(id) {
+    const c = findCond(id);
+    if (c) {
+      c.collapsed = !c.collapsed;
+      render();
+    }
+  }
+
+  function _toggleCollapse(id, e) {
+    if (e) {
+      if (e.target.closest('.cond-move-btn') || e.target.closest('.cond-delete-btn')) {
+        return;
+      }
+      e.stopPropagation();
+    }
+    toggleCollapse(id);
+  }
+
+  function _moveUp(id, e) {
+    if (e && e.stopPropagation) e.stopPropagation();
+    moveUp(id);
+  }
+  function _moveDown(id, e) {
+    if (e && e.stopPropagation) e.stopPropagation();
+    moveDown(id);
+  }
+  function _removeCondition(id, e) {
+    if (e && e.stopPropagation) e.stopPropagation();
+    removeCondition(id);
+  }
 
   function _setSourceField(condId, value) {
     const c = findCond(condId);
@@ -502,9 +756,11 @@ const ConditionUI = (() => {
 
   return {
     init, setHeaders, getConditions,
-    addCondition, removeCondition, moveUp, moveDown, render,
+    getProfiles, saveProfile, loadProfile, deleteProfile,
+    getCurrentProfileId: () => currentProfileId,
+    addCondition, removeCondition, moveUp, moveDown, toggleCollapse, render,
     // Handlers for inline onclick
-    _moveUp, _moveDown, _removeCondition,
+    _toggleCollapse, _moveUp, _moveDown, _removeCondition,
     _setSourceField, _setOperation, _setSeparator,
     _addOutput, _removeOutput,
     _setOutputType, _setOutputIndex, _setOutputTarget,

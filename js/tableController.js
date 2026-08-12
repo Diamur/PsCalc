@@ -29,6 +29,8 @@ const TableController = (() => {
   let state = {
     originalFilters: {},  // { colKey: Set<string> }  — null = нет фильтра
     resultFilters:   {},
+    originalFilterQueries: {}, // { colKey: string }
+    resultFilterQueries:   {},
     activePanel: null,    // открытая DOM-панель
     originalSearch: '',
     resultSearch: '',
@@ -40,12 +42,27 @@ const TableController = (() => {
     resultMatchedColumnCounts: new Map(),
     originalUnselectedColumns: new Set(),
     resultUnselectedColumns: new Set(),
+    originalReplacedCells: new Set(), // Set<"rowIdx-colKey">
+    resultReplacedCells:   new Set(),
     originalReplace: '',
     resultReplace: ''
   };
 
+  if (typeof document !== 'undefined' && !document.getElementById('pscalc-replace-style')) {
+    const style = document.createElement('style');
+    style.id = 'pscalc-replace-style';
+    style.textContent = `
+      td.replacement-cell-match {
+        background-color: #FFE4E6 !important;
+        border: 1px solid #F43F5E !important;
+        color: #9F1239 !important;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
   let gsInput, gsClear, gsSubmit;
-  let gsReplaceInput, gsReplaceBtn;
+  let gsReplaceInput, gsReplaceBtn, gsReplaceWholeCell;
   let modalReplace, modalReplaceText, btnReplaceCancel, btnReplaceConfirm;
   let searchDebounce = null;
 
@@ -205,22 +222,31 @@ const TableController = (() => {
   // РЕНДЕР — СТРОКА ДАННЫХ
   // ================================================================
 
-  function rowHtml(rowData, headers, isOrig, searchQuery) {
+  function rowHtml(rowData, headers, isOrig, searchQuery, rowIdx) {
     const q = searchQuery ? searchQuery.trim().toLowerCase() : '';
+    const replacedSet = isOrig ? state.originalReplacedCells : state.resultReplacedCells;
+
     return '<tr>' + headers.map(h => {
       const k = colKey(h, isOrig);
       const raw = rowData[k];
       let valStr = '';
       if (raw !== null && raw !== undefined) valStr = String(raw);
       
-      let matchClass = '';
+      let isMatch = false;
+      let isReplaced = replacedSet && replacedSet.has(rowIdx + '-' + k);
+
       if (q && valStr.toLowerCase().includes(q)) {
         const unselected = isOrig ? state.originalUnselectedColumns : state.resultUnselectedColumns;
         if (!unselected.has(k)) {
-          matchClass = ' class="global-search-cell-match"';
+          isMatch = true;
         }
       }
       
+      let classes = [];
+      if (isMatch) classes.push('global-search-cell-match');
+      if (isReplaced) classes.push('replacement-cell-match');
+
+      const matchClass = classes.length > 0 ? ` class="${classes.join(' ')}"` : '';
       const disp = (!isOrig && NUMERIC_KEYS.has(k)) ? formatNum(raw) : escHtml(valStr);
       return `<td${matchClass} title="${escAttr(disp)}">${disp}</td>`;
     }).join('') + '</tr>';
@@ -233,8 +259,9 @@ const TableController = (() => {
   function renderStatic(container, tab, rows, headers, isOrig, displayIdx, filtersObj) {
     const wrapper = document.createElement('div');
     wrapper.className = 'table-scroll-wrapper';
+    wrapper.style.cssText = 'height:100%;min-height:0;flex:1;overflow:auto;border:1px solid var(--border);border-radius:6px;';
     const searchQuery = tab === 'original' ? state.originalSearch : state.resultSearch;
-    const tbody = displayIdx.map(i => rowHtml(rows[i], headers, isOrig, searchQuery)).join('');
+    const tbody = displayIdx.map(i => rowHtml(rows[i], headers, isOrig, searchQuery, i)).join('');
     wrapper.innerHTML = `
       <table class="preview-table">
         <thead><tr>${theadHtml(headers, isOrig, filtersObj)}</tr></thead>
@@ -248,10 +275,12 @@ const TableController = (() => {
   // ВИРТУАЛИЗИРОВАННЫЙ РЕНДЕР (режим «Вывести все»)
   // ================================================================
 
+  const activeResizeObservers = new Map();
+
   function renderVirtual(container, tab, rows, headers, isOrig, displayIdx, filtersObj) {
     const wrap = document.createElement('div');
-    wrap.className = 'table-scroll-wrapper vt-body-wrap';
-    wrap.style.cssText = 'position:relative;max-height:600px;overflow:auto;border:1px solid var(--border);border-radius:6px;';
+    wrap.className = 'table-scroll-wrapper';
+    wrap.style.cssText = 'position:relative;height:100%;min-height:0;flex:1;overflow:auto;border:1px solid var(--border);border-radius:6px;';
 
     const table = document.createElement('table');
     table.className = 'preview-table';
@@ -261,9 +290,14 @@ const TableController = (() => {
 
     const tbody = table.querySelector('tbody');
 
+    let renderScheduled = false;
+    let lastMeasuredH = 0;
+
     function drawChunk() {
+      renderScheduled = false;
       const scrollTop = wrap.scrollTop;
       const h         = wrap.clientHeight || 600;
+      lastMeasuredH   = h;
       const total     = displayIdx.length;
       const searchQuery = tab === 'original' ? state.originalSearch : state.resultSearch;
       
@@ -279,7 +313,7 @@ const TableController = (() => {
       }
 
       for (let i = start; i < end; i++) {
-        bodyRows.push(rowHtml(rows[displayIdx[i]], headers, isOrig, searchQuery));
+        bodyRows.push(rowHtml(rows[displayIdx[i]], headers, isOrig, searchQuery, displayIdx[i]));
       }
 
       if (bottomH > 0) {
@@ -295,14 +329,46 @@ const TableController = (() => {
           const actualH = tr.offsetHeight;
           if (Math.abs(actualH - ROW_HEIGHT) > 1) {
             ROW_HEIGHT = actualH;
-            requestAnimationFrame(drawChunk);
+            scheduleDraw();
           }
         }
       }
     }
 
-    wrap.addEventListener('scroll', () => requestAnimationFrame(drawChunk));
+    function scheduleDraw() {
+      if (!renderScheduled) {
+        renderScheduled = true;
+        requestAnimationFrame(drawChunk);
+      }
+    }
+
+    wrap.addEventListener('scroll', scheduleDraw, { passive: true });
+
+    // Immediate draw + frame update after DOM insertion
     drawChunk();
+    scheduleDraw();
+
+    // Clean up previous observer for this tab
+    if (activeResizeObservers.has(tab)) {
+      try {
+        activeResizeObservers.get(tab).disconnect();
+      } catch (e) {}
+      activeResizeObservers.delete(tab);
+    }
+
+    // Attach ResizeObserver to wrap
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(entries => {
+        for (let entry of entries) {
+          const newH = entry.contentRect ? entry.contentRect.height : wrap.clientHeight;
+          if (Math.abs(newH - lastMeasuredH) > 2) {
+            scheduleDraw();
+          }
+        }
+      });
+      ro.observe(wrap);
+      activeResizeObservers.set(tab, ro);
+    }
 
     bindFilterBtns(table, tab, rows);
   }
@@ -405,11 +471,16 @@ const TableController = (() => {
     return (btn && btn.id === 'tab-btn-original') ? 'original' : 'result';
   }
 
-  function doGlobalSearch(force = false) {
+  function doGlobalSearch(force = false, isFromReplace = false) {
     const val = gsInput.value;
     const tab = activeTabName();
     if (tab === 'original') state.originalSearch = val;
     else state.resultSearch = val;
+    
+    if (!isFromReplace) {
+      if (tab === 'original') state.originalReplacedCells.clear();
+      else state.resultReplacedCells.clear();
+    }
     
     gsClear.style.display = val ? 'block' : 'none';
 
@@ -448,6 +519,9 @@ const TableController = (() => {
     
     gsReplaceInput.disabled = !canReplace;
     gsReplaceBtn.disabled = !canReplace;
+    if (gsReplaceWholeCell) {
+      gsReplaceWholeCell.disabled = !canReplace;
+    }
   }
 
   function renderColumnsPanel(tab, headers, isOrig) {
@@ -553,12 +627,18 @@ const TableController = (() => {
       return;
     }
 
+    const mode = CONFIG.showAll ? 'virtual' : 'static';
+
     if (CONFIG.showAll) {
       renderVirtual(container, tab, rows, headers, isOrig, displayIdx, filtersObj);
     } else {
       renderStatic(container, tab, rows, headers, isOrig, displayIdx, filtersObj);
     }
     updateReplaceUI(tab, shown > 0);
+
+    const wrapEl = container.querySelector('.table-scroll-wrapper');
+    const measuredHeight = wrapEl ? wrapEl.clientHeight : 0;
+    console.log(`[PsCalc Table] showAll=${CONFIG.showAll}, mode=${mode}, height=${measuredHeight}`);
   }
 
   // ================================================================
@@ -569,6 +649,8 @@ const TableController = (() => {
     closePanel();
 
     const filtersObj = getFilters(tab);
+    const queriesObj = tab === 'original' ? state.originalFilterQueries : state.resultFilterQueries;
+    const savedQuery = queriesObj[ck] || '';
     const { uniqueVals, counts } = getUniqueValuesInfo(rows, ck, filtersObj);  // лениво, с учётом других фильтров
 
     // Начальный набор выбранных значений для данной колонки
@@ -587,6 +669,7 @@ const TableController = (() => {
     searchInput.type  = 'text';
     searchInput.className = 'filter-search-input';
     searchInput.placeholder = 'Поиск по значениям…';
+    searchInput.value = savedQuery;
     searchBox.appendChild(searchInput);
 
     // Список (виртуализированный)
@@ -628,8 +711,42 @@ const TableController = (() => {
     // ---------------------------------------------------------------
     // Виртуализированный список значений в панели
     // ---------------------------------------------------------------
-    let visibleList = [...uniqueVals];   // текущий список (по поиску)
-    let searchQuery = '';
+    function filterUniqueVals(rawQuery) {
+      const sq = rawQuery.trim().toLowerCase();
+      if (!sq) return [...uniqueVals];
+
+      let countOp = null;
+      let countTarget = null;
+      let textQuery = sq;
+
+      const match = sq.match(/^([!<>]?)\[(\d+)\]\s*(.*)$/);
+      if (match) {
+        countOp = match[1] || '=';
+        countTarget = parseInt(match[2], 10);
+        textQuery = match[3];
+      }
+
+      return uniqueVals.filter(v => {
+        const cnt = counts.get(v) || 0;
+        
+        if (countTarget !== null) {
+          if (countOp === '=' && cnt !== countTarget) return false;
+          if (countOp === '!' && cnt === countTarget) return false;
+          if (countOp === '>' && cnt <= countTarget) return false;
+          if (countOp === '<' && cnt >= countTarget) return false;
+        }
+        
+        if (textQuery) {
+          const formatted = `[${cnt}] ${v}`.toLowerCase();
+          if (!formatted.includes(textQuery)) return false;
+        }
+        
+        return true;
+      });
+    }
+
+    let searchQuery = savedQuery.trim().toLowerCase();
+    let visibleList = filterUniqueVals(savedQuery);   // текущий список (по поиску)
 
     function renderList() {
       const scrollTop  = listCont.scrollTop;
@@ -684,38 +801,9 @@ const TableController = (() => {
     listCont.addEventListener('scroll', () => requestAnimationFrame(renderList));
 
     searchInput.addEventListener('input', () => {
-      searchQuery = searchInput.value.trim().toLowerCase();
-      
-      let countOp = null;
-      let countTarget = null;
-      let textQuery = searchQuery;
-
-      const match = searchQuery.match(/^([!<>]?)\[(\d+)\]\s*(.*)$/);
-      if (match) {
-        countOp = match[1] || '=';
-        countTarget = parseInt(match[2], 10);
-        textQuery = match[3];
-      }
-
-      visibleList = searchQuery
-        ? uniqueVals.filter(v => {
-            const cnt = counts.get(v) || 0;
-            
-            if (countTarget !== null) {
-              if (countOp === '=' && cnt !== countTarget) return false;
-              if (countOp === '!' && cnt === countTarget) return false;
-              if (countOp === '>' && cnt <= countTarget) return false;
-              if (countOp === '<' && cnt >= countTarget) return false;
-            }
-            
-            if (textQuery) {
-              const formatted = `[${cnt}] ${v}`.toLowerCase();
-              if (!formatted.includes(textQuery)) return false;
-            }
-            
-            return true;
-          })
-        : [...uniqueVals];
+      const rawVal = searchInput.value;
+      searchQuery = rawVal.trim().toLowerCase();
+      visibleList = filterUniqueVals(rawVal);
       listCont.scrollTop = 0;
       renderList();
     });
@@ -728,10 +816,11 @@ const TableController = (() => {
     });
 
     // ---------------------------------------------------------------
-    // Сбросить: удалить фильтр колонки
+    // Сбросить: удалить фильтр колонки и сохранённый текст
     // ---------------------------------------------------------------
     btnReset.addEventListener('click', () => {
       delete filtersObj[ck];
+      delete queriesObj[ck];
       closePanel();
       scrollToTop(tab);
       renderTable(tab, getContainer(tab));
@@ -739,21 +828,15 @@ const TableController = (() => {
 
     // ---------------------------------------------------------------
     // Применить
-    //
-    // Логика:
-    //   A) Поиск НЕ активен (searchQuery пустой):
-    //      - localSel содержит ровно те значения, которые пользователь выбрал.
-    //      - Если выбраны все уникальные → нет фильтра.
-    //      - Иначе → установить фильтр.
-    //
-    //   B) Поиск АКТИВЕН (searchQuery не пустой):
-    //      - Пользователь видит только часть значений.
-    //      - Эффективный фильтр = (checked в visibleList) + (ранее отмеченные вне поиска).
-    //      - visibleList ∩ localSel  → это то, что пользователь явно оставил видимым.
-    //      - Значения вне visibleList сохраняют своё состояние из localSel.
-    //      - Если итоговый фильтр = все uniqueVals → нет фильтра.
     // ---------------------------------------------------------------
     btnApply.addEventListener('click', () => {
+      const currentQuery = searchInput.value;
+      if (currentQuery.trim()) {
+        queriesObj[ck] = currentQuery;
+      } else {
+        delete queriesObj[ck];
+      }
+
       let effectiveSel;
 
       if (!searchQuery) {
@@ -825,11 +908,13 @@ const TableController = (() => {
    */
   function resetResultFilters() {
     state.resultFilters = {};
+    state.resultFilterQueries = {};
     state.resultSearch = '';
     state.resultSearchIndex = null;
     state.resultCountsQuery = null;
     state.resultMatchedColumnCounts.clear();
     state.resultUnselectedColumns.clear();
+    state.resultReplacedCells.clear();
     if (activeTabName() === 'result') updateSearchUI('result');
     if (els.resultContainer) els.resultContainer.innerHTML = '';
     if (els.tabCountResult)  els.tabCountResult.textContent = '';
@@ -842,6 +927,8 @@ const TableController = (() => {
   function resetAllFilters() {
     state.originalFilters = {};
     state.resultFilters   = {};
+    state.originalFilterQueries = {};
+    state.resultFilterQueries   = {};
     closePanel();
     renderAll();
   }
@@ -852,6 +939,8 @@ const TableController = (() => {
   function clearAll() {
     state.originalFilters = {};
     state.resultFilters   = {};
+    state.originalFilterQueries = {};
+    state.resultFilterQueries   = {};
     state.originalSearch = '';
     state.resultSearch = '';
     state.originalSearchIndex = null;
@@ -862,6 +951,8 @@ const TableController = (() => {
     state.resultMatchedColumnCounts.clear();
     state.originalUnselectedColumns.clear();
     state.resultUnselectedColumns.clear();
+    state.originalReplacedCells.clear();
+    state.resultReplacedCells.clear();
     updateSearchUI(activeTabName());
     closePanel();
     if (els.originalContainer) els.originalContainer.innerHTML = '';
@@ -904,10 +995,14 @@ const TableController = (() => {
 
     gsReplaceInput = document.getElementById('global-replace-input');
     gsReplaceBtn = document.getElementById('btn-global-replace');
-    modalReplace = document.getElementById('replace-confirm-modal');
-    modalReplaceText = document.getElementById('replace-confirm-text');
-    btnReplaceCancel = document.getElementById('btn-replace-cancel');
-    btnReplaceConfirm = document.getElementById('btn-replace-confirm');
+    gsReplaceWholeCell = document.getElementById('global-replace-whole-cell');
+
+    console.log('[PsCalc Replace] Stage 1 Init:', {
+      buttonFound: !!gsReplaceBtn,
+      buttonId: gsReplaceBtn ? gsReplaceBtn.id : null,
+      inputFound: !!gsReplaceInput,
+      wholeCellFound: !!gsReplaceWholeCell
+    });
 
     if (gsReplaceInput) {
       gsReplaceInput.addEventListener('input', () => {
@@ -918,18 +1013,21 @@ const TableController = (() => {
       gsReplaceInput.addEventListener('keydown', e => {
         if (e.key === 'Enter') {
           e.preventDefault();
-          if (!gsReplaceBtn.disabled) showReplaceConfirm();
+          console.log('[PsCalc Replace] Enter key pressed in replace input');
+          replaceInActiveTable();
         }
       });
     }
+
     if (gsReplaceBtn) {
-      gsReplaceBtn.addEventListener('click', showReplaceConfirm);
-    }
-    if (btnReplaceCancel) {
-      btnReplaceCancel.addEventListener('click', hideReplaceConfirm);
-    }
-    if (btnReplaceConfirm) {
-      btnReplaceConfirm.addEventListener('click', performGlobalReplace);
+      gsReplaceBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        console.log('[PsCalc Replace] Stage 2: click received on #btn-global-replace');
+        replaceInActiveTable();
+      });
+      console.log('[PsCalc Replace] Stage 1: Click listener attached to #btn-global-replace');
+    } else {
+      console.warn('[PsCalc Replace] stop: Button #btn-global-replace not found in DOM');
     }
 
     const gsColsPanel = document.getElementById('global-search-columns');
@@ -961,21 +1059,45 @@ const TableController = (() => {
     }
   });
 
-  let replaceTargets = [];
+  function escapeRegExp(string) {
+    return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
 
-  function showReplaceConfirm() {
-    if (gsReplaceBtn.disabled) return;
+  function replaceInActiveTable() {
+    const isWholeCell = gsReplaceWholeCell ? gsReplaceWholeCell.checked : false;
+    console.log('[PsCalc Replace] wholeCell=' + isWholeCell);
+    console.log('[PsCalc Replace] Stage 2: click received');
+
     const tab = activeTabName();
     const isOrig = tab === 'original';
     const rows = isOrig ? AppState.parsedRows : AppState.resultRows;
     const headers = isOrig ? AppState.csvHeaders : OUTPUT_COLUMNS;
     
-    const searchQ = tab === 'original' ? state.originalSearch : state.resultSearch;
-    const counts = tab === 'original' ? state.originalMatchedColumnCounts : state.resultMatchedColumnCounts;
-    const unselected = tab === 'original' ? state.originalUnselectedColumns : state.resultUnselectedColumns;
-    
-    if (!searchQ) return;
-    
+    const searchQ = (tab === 'original' ? state.originalSearch : state.resultSearch) || (gsInput ? gsInput.value : '');
+    const replaceText = (gsReplaceInput ? gsReplaceInput.value : '') || '';
+
+    console.log('[PsCalc Replace] Stage 2 details:', {
+      activeTab: tab,
+      searchQuery: searchQ,
+      replaceText: replaceText,
+      wholeCell: isWholeCell
+    });
+
+    if (!rows || rows.length === 0) {
+      const reason = 'Нет данных в таблице для замены';
+      console.warn('[PsCalc Replace] stop:', reason);
+      if (window.showError) window.showError(reason);
+      return;
+    }
+
+    if (!searchQ || !searchQ.trim()) {
+      const reason = 'Поисковый запрос пуст';
+      console.warn('[PsCalc Replace] stop:', reason);
+      if (window.showError) window.showError(reason);
+      return;
+    }
+
+    // Stage 3: Preparation
     const filtersObj = getFilters(tab);
     let filteredIdx;
     if (CONFIG.filtersEnabled && Object.keys(filtersObj).length > 0) {
@@ -984,133 +1106,164 @@ const TableController = (() => {
       filteredIdx = new Array(rows.length);
       for (let i = 0; i < rows.length; i++) filteredIdx[i] = i;
     }
+    const countAfterFilters = filteredIdx.length;
+
+    // Apply global search to calculate matching rows and column counts
     filteredIdx = applyGlobalSearch(filteredIdx, tab, searchQ, rows, isOrig, headers);
-    
-    if (filteredIdx.length === 0) return;
-    
-    replaceTargets = [];
-    let totalCells = 0;
-    let totalOccurrences = 0;
-    
-    const targetCols = [];
+
+    const counts = isOrig ? state.originalMatchedColumnCounts : state.resultMatchedColumnCounts;
+    const unselected = isOrig ? state.originalUnselectedColumns : state.resultUnselectedColumns;
+
+    const selectedCols = [];
     for (let h of headers) {
       const k = colKey(h, isOrig);
       if (counts.has(k) && !unselected.has(k)) {
-        targetCols.push(k);
+        selectedCols.push(k);
       }
     }
-    
-    if (targetCols.length === 0) return;
-    
+
+    const cleanSearch = searchQ.trim();
+    const searchRegex = new RegExp(escapeRegExp(cleanSearch), 'gi');
+
+    console.log('[PsCalc Replace] Stage 3 Preparation:', {
+      totalSourceRows: rows.length,
+      rowsAfterFilters: countAfterFilters,
+      rowsAfterGlobalSearch: filteredIdx.length,
+      selectedChipColumns: selectedCols,
+      selectedChipColumnsCount: selectedCols.length,
+      regex: searchRegex.toString(),
+      wholeCell: isWholeCell
+    });
+
+    if (selectedCols.length === 0) {
+      const reason = 'Не выбрана ни одна chip-колонка поиска (все сняты)';
+      console.warn('[PsCalc Replace] stop:', reason);
+      if (window.showError) window.showError(reason);
+      return;
+    }
+
+    if (filteredIdx.length === 0) {
+      const reason = 'Нет совпадений для текущего поискового запроса';
+      console.warn('[PsCalc Replace] stop:', reason);
+      if (window.showError) window.showError(reason);
+      return;
+    }
+
+    // Stage 4: Execution
+    let foundCellsCount = 0;
+    let changedCellsCount = 0;
+    let totalOccurrencesCount = 0;
+    const sampleReplacements = [];
+    const replacedSet = isOrig ? state.originalReplacedCells : state.resultReplacedCells;
+    replacedSet.clear();
+
     for (let i = 0; i < filteredIdx.length; i++) {
       const rowIdx = filteredIdx[i];
       const row = rows[rowIdx];
-      
-      for (let k of targetCols) {
+
+      for (let k of selectedCols) {
         let val = row[k];
         if (val === null || val === undefined) val = '';
         val = String(val);
-        
-        let splitArr = val.split(searchQ);
-        if (splitArr.length > 1) {
-          totalCells++;
-          totalOccurrences += (splitArr.length - 1);
-          replaceTargets.push({ rowIdx, colKey: k, val, splitArr });
+
+        const matches = val.match(searchRegex);
+        if (matches && matches.length > 0) {
+          foundCellsCount++;
+          totalOccurrencesCount += matches.length;
+          
+          let newVal;
+          if (isWholeCell) {
+            newVal = replaceText;
+          } else {
+            newVal = val.replace(searchRegex, () => replaceText);
+          }
+          
+          if (sampleReplacements.length < 3) {
+            sampleReplacements.push({
+              rowIdx: rowIdx,
+              column: k,
+              was: val,
+              became: newVal
+            });
+          }
+
+          row[k] = newVal;
+          changedCellsCount++;
+          replacedSet.add(rowIdx + '-' + k);
         }
       }
     }
-    
-    if (totalCells === 0) return;
-    
-    modalReplaceText.innerHTML = `Будет изменено ячеек: <strong>${totalCells.toLocaleString('ru-RU')}</strong>.<br>Будет заменено вхождений: <strong>${totalOccurrences.toLocaleString('ru-RU')}</strong>.<br>Продолжить?`;
-    modalReplace.style.display = 'flex';
-  }
 
-  function hideReplaceConfirm() {
-    modalReplace.style.display = 'none';
-    replaceTargets = [];
-  }
+    console.log('[PsCalc Replace] Stage 4 Execution:', {
+      foundMatchingCells: foundCellsCount,
+      changedCells: changedCellsCount,
+      totalOccurrencesReplaced: totalOccurrencesCount,
+      first3Replacements: sampleReplacements.map(s => `строка ${s.rowIdx + 1}, колонка ${s.column}: "${s.was}" → "${s.became}"`)
+    });
 
-  function performGlobalReplace() {
-    const tab = activeTabName();
-    const isOrig = tab === 'original';
-    const rows = isOrig ? AppState.parsedRows : AppState.resultRows;
-    const replaceText = (tab === 'original' ? state.originalReplace : state.resultReplace) || '';
-    
-    const CHUNK_SIZE = 5000;
-    let idx = 0;
-    
-    btnReplaceConfirm.textContent = 'Замена...';
-    btnReplaceConfirm.disabled = true;
-    btnReplaceCancel.disabled = true;
-    
-    let changedCells = new Set();
-    let totalOccurrences = 0;
-    
-    function processChunk() {
-      const end = Math.min(idx + CHUNK_SIZE, replaceTargets.length);
-      for (; idx < end; idx++) {
-        const target = replaceTargets[idx];
-        const row = rows[target.rowIdx];
-        
-        row[target.colKey] = target.splitArr.join(replaceText);
-        
-        changedCells.add(target.rowIdx + '-' + target.colKey);
-        totalOccurrences += (target.splitArr.length - 1);
-      }
-      
-      if (idx < replaceTargets.length) {
-        setTimeout(processChunk, 10);
-      } else {
-        finishReplace(changedCells.size, totalOccurrences, isOrig, tab);
-      }
+    if (changedCellsCount === 0) {
+      const reason = 'В выбранных ячейках подстрока для замены не найдена';
+      console.warn('[PsCalc Replace] stop:', reason);
+      if (window.showError) window.showError(reason);
+      return;
     }
-    
-    setTimeout(processChunk, 10);
-  }
-  
-  function finishReplace(cellsCount, occCount, isOrig, tab) {
-    btnReplaceConfirm.textContent = 'Заменить';
-    btnReplaceConfirm.disabled = false;
-    btnReplaceCancel.disabled = false;
-    hideReplaceConfirm();
-    
+
+    // Stage 5: Completion
     if (isOrig) {
       state.originalSearchIndex = null;
-    } else {
-      state.resultSearchIndex = null;
-    }
-    
-    if (isOrig) {
       AppState.resultRows = [];
       AppState.resultReady = false;
-      
+      state.resultReplacedCells.clear();
+
       const tabBtnResult = document.getElementById('tab-btn-result');
       if (tabBtnResult) {
         tabBtnResult.disabled = true;
         const cnt = tabBtnResult.querySelector('.tab-count');
         if (cnt) cnt.textContent = '';
       }
-      
+
       const downloadBar = document.getElementById('download-bar');
       if (downloadBar) downloadBar.style.display = 'none';
-      
+
       if (window.showError) {
         window.showError('Исходные данные изменены. Выполните расчёт повторно.');
       }
+    } else {
+      state.resultSearchIndex = null;
     }
-    
-    doGlobalSearch(true);
-    
+
+    if (gsInput) {
+      gsInput.value = replaceText;
+    }
+
+    if (isOrig) {
+      state.originalSearch = replaceText;
+      state.originalCountsQuery = replaceText ? replaceText.trim().toLowerCase() : '';
+      state.originalReplace = '';
+    } else {
+      state.resultSearch = replaceText;
+      state.resultCountsQuery = replaceText ? replaceText.trim().toLowerCase() : '';
+      state.resultReplace = '';
+    }
+
+    if (gsReplaceInput) {
+      gsReplaceInput.value = '';
+    }
+
+    doGlobalSearch(true, true);
+
+    const statusMsg = `Замена выполнена: изменено ячеек: ${changedCellsCount}`;
     if (window.showStatus) {
-      setTimeout(() => {
-        window.showStatus(`Замена выполнена. Изменено ячеек: ${cellsCount}, заменено вхождений: ${occCount}.`, 'done');
-      }, isOrig ? 3000 : 100);
+      window.showStatus(statusMsg, 'done');
     }
-    
-    if (gsReplaceInput) gsReplaceInput.value = '';
-    if (tab === 'original') state.originalReplace = '';
-    else state.resultReplace = '';
+
+    console.log('[PsCalc Replace] Stage 5 Completion:', {
+      searchIndexCleared: true,
+      newSearchQuery: replaceText,
+      reSearchTriggered: true,
+      result: 'success',
+      statusMsg: statusMsg
+    });
   }
 
   return {

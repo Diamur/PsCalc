@@ -12,10 +12,19 @@
   <!-- ====== ШАПКА ====== -->
   <header class="app-header">
     <div class="container">
-      <div class="app-logo" aria-hidden="true">📦</div>
-      <div>
-        <div class="app-title">PsCalc</div>
-        <div class="app-subtitle">Складской CSV-процессор · Локальная версия</div>
+      <div class="header-brand">
+        <div class="app-logo" aria-hidden="true">📦</div>
+        <div>
+          <div class="app-title">PsCalc</div>
+          <div class="app-subtitle">Складской CSV-процессор · Локальная версия</div>
+        </div>
+      </div>
+      <div class="header-clock" id="header-clock">
+        <span class="header-clock-item header-clock-date" title="Сегодня" id="clock-date">—</span>
+        <span class="header-clock-sep" aria-hidden="true">|</span>
+        <span class="header-clock-item header-clock-time" title="Текущее время" id="clock-time">--:--:--</span>
+        <span class="header-clock-sep" aria-hidden="true">|</span>
+        <span class="header-clock-item header-clock-uptime" title="С момента открытия" id="clock-uptime">00:00:00</span>
       </div>
     </div>
   </header>
@@ -161,6 +170,19 @@
       <button class="btn-add-condition" id="btn-add-condition" type="button">+ Добавить условие</button>
       <button class="btn-close-drawer" type="button" aria-label="Закрыть правую панель">✕</button>
     </div>
+    <div class="condition-profiles-bar" id="condition-profiles-bar">
+      <div class="profile-select-group">
+        <label for="profile-select" class="profile-label">Профиль:</label>
+        <select id="profile-select" class="cond-select profile-select">
+          <option value="">— Новый набор —</option>
+        </select>
+      </div>
+      <div class="profile-actions-btns">
+        <button id="btn-profile-save" class="btn btn-secondary btn-sm" type="button" title="Сохранить изменения в профиле">💾 Сохранить</button>
+        <button id="btn-profile-save-as" class="btn btn-secondary btn-sm" type="button" title="Сохранить как новый профиль">Сохранить как…</button>
+        <button id="btn-profile-delete" class="btn btn-secondary btn-sm btn-danger-soft" type="button" title="Удалить выбранный профиль" disabled>🗑 Удалить</button>
+      </div>
+    </div>
     <div class="drawer-content">
       <section id="conditions-section" style="display:none" class="drawer-conditions-wrap">
         <div id="conditions-list" aria-live="polite"></div>
@@ -213,6 +235,11 @@
               <button id="global-search-clear" class="gs-clear-btn" type="button" aria-label="Очистить поиск" style="display:none;">✕</button>
               <button id="global-search-btn" class="gs-submit-btn" type="button" aria-label="Искать">🔍</button>
             </div>
+
+            <label class="replace-whole-cell-label" title="Заменить ячейку целиком">
+              <input type="checkbox" id="global-replace-whole-cell" disabled>
+              <span>Всю ячейку</span>
+            </label>
             
             <input type="text" id="global-replace-input" class="cond-input" placeholder="Заменить на..." aria-label="Заменить на" disabled>
             
@@ -268,6 +295,7 @@
   <script src="js/tableController.js"></script>
   <script src="js/drawerController.js"></script>
   <script src="js/collapsible.js"></script>
+  <script src="js/headerClock.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

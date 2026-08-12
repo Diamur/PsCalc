@@ -112,6 +112,7 @@ function initParams() {
 
   if (limitInput) {
     limitInput.value = CONFIG.limit;
+    limitInput.disabled = CONFIG.showAll;
     limitInput.addEventListener('change', () => {
       let val = parseInt(limitInput.value, 10);
       if (isNaN(val) || val < 1) val = 200;
@@ -125,6 +126,10 @@ function initParams() {
 
   if (showAllCheck) {
     showAllCheck.checked = CONFIG.showAll;
+    const labelSpan = showAllCheck.nextElementSibling || (showAllCheck.parentElement && showAllCheck.parentElement.querySelector('span'));
+    if (labelSpan) {
+      labelSpan.textContent = 'Все строки (быстрая прокрутка)';
+    }
     showAllCheck.addEventListener('change', () => {
       CONFIG.showAll = showAllCheck.checked;
       if (limitInput) limitInput.disabled = CONFIG.showAll;
