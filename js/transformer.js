@@ -171,6 +171,9 @@ function transformRow(sourceRow, params, conditions) {
 
   // ——— 3. Пайплайн пользовательских условий ———
   const workingRow = ConditionEngine.execute(baseRow, conditions || []);
+  if (!workingRow || workingRow._deleted) {
+    return null;
+  }
 
   // ——— 4. Сборка итоговой строки ———
   const article     = String(workingRow['article']      || '');

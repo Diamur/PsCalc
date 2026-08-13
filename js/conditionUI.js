@@ -261,6 +261,13 @@ const ConditionUI = (() => {
         resultValue: ''
       }),
     },
+    'deleteRow': {
+      label: 'Удалить строку',
+      defaultParameters: () => ({
+        comparisonType: 'equals', // equals, contains, notContains
+        pattern: ''
+      }),
+    },
   };
 
   const OUTPUT_TYPE_OPTIONS = [
@@ -428,6 +435,7 @@ const ConditionUI = (() => {
   function buildOperationParams(cond) {
     if (cond.operation === 'split') return buildSplitParams(cond);
     if (cond.operation === 'compare') return buildCompareParams(cond);
+    if (cond.operation === 'deleteRow') return buildDeleteRowParams(cond);
     return '<p class="cond-hint">Параметры этой операции будут добавлены позже.</p>';
   }
 
@@ -544,6 +552,41 @@ const ConditionUI = (() => {
           placeholder="Например: [v]-DUET"
           onchange="ConditionUI._setCompareResultValue('${cond.id}', this.value)">
         <span class="cond-hint-inline"><code>[v]</code> — вставить исходное значение ячейки (например: <code>[v]-DUET</code>)</span>
+      </div>
+    `;
+  }
+
+  /** HTML параметров операции "deleteRow" */
+  function buildDeleteRowParams(cond) {
+    const p = cond.parameters || {};
+    const cType = p.comparisonType || 'equals';
+    const pattern = escAttr(p.pattern || '');
+    
+    let hintHtml = '';
+    if (cType === 'equals') {
+      hintHtml = '<code>DFD</code> — только полное совпадение.';
+    } else if (cType === 'contains') {
+      hintHtml = '<code>DFD*</code> (начинается), <code>*DFD</code> (заканчивается), <code>*DFD*</code> (содержит). Без * работает как *значение*.';
+    } else if (cType === 'notContains') {
+      hintHtml = 'Условие выполняется (строка удаляется), если совпадение не найдено.';
+    }
+
+    return `
+      <div class="cond-row">
+        <label class="cond-label">ТИП СРАВНЕНИЯ</label>
+        <select class="cond-select"
+          onchange="ConditionUI._setCompareType('${cond.id}', this.value)">
+          <option value="equals" ${cType === 'equals' ? 'selected' : ''}>Точно равно</option>
+          <option value="contains" ${cType === 'contains' ? 'selected' : ''}>Содержит / соответствует маске</option>
+          <option value="notContains" ${cType === 'notContains' ? 'selected' : ''}>Не содержит / не соответствует маске</option>
+        </select>
+      </div>
+      <div class="cond-row">
+        <label class="cond-label">ИСКОМОЕ ЗНАЧЕНИЕ ИЛИ МАСКА</label>
+        <input class="cond-input" type="text" value="${pattern}"
+          placeholder="Например: DFD*"
+          onchange="ConditionUI._setComparePattern('${cond.id}', this.value)">
+        <span class="cond-hint-inline"><code>*</code> — любое количество любых символов.<br>${hintHtml}</span>
       </div>
     `;
   }
