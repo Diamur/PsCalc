@@ -308,6 +308,7 @@ const ConditionUI = (() => {
     const opDef  = OPERATION_DEFS[opName];
     conditions.push({
       id:          uid(),
+      enabled:     true,
       sourceField: csvHeaders[0] || '',
       operation:   opName,
       parameters:  opDef.defaultParameters(),
@@ -377,20 +378,30 @@ const ConditionUI = (() => {
     const total = conditions.length;
     const num   = idx + 1;
     const isCollapsed = !!cond.collapsed;
+    const isEnabled   = cond.enabled !== false;
 
     const card = document.createElement('div');
-    card.className   = `condition-card ${isCollapsed ? 'collapsed' : ''}`;
+    card.className   = `condition-card ${isCollapsed ? 'collapsed' : ''} ${!isEnabled ? 'is-disabled' : ''}`;
     card.dataset.id  = cond.id;
 
     const opLabel = OPERATION_DEFS[cond.operation]?.label || cond.operation;
-    const summaryText = isCollapsed
-      ? `<small class="cond-collapsed-summary">(${escHtml(cond.sourceField || 'без поля')} — ${escHtml(opLabel)})</small>`
-      : '';
+    const disabledText = !isEnabled ? 'Отключено' : '';
+    let summaryContent = '';
+    if (isCollapsed) {
+      const parts = [cond.sourceField || 'без поля', opLabel];
+      if (disabledText) parts.push(disabledText);
+      summaryContent = `<small class="cond-collapsed-summary">(${escHtml(parts.join(' — '))})</small>`;
+    } else if (disabledText) {
+      summaryContent = `<small class="cond-collapsed-summary">(${escHtml(disabledText)})</small>`;
+    }
 
     card.innerHTML = `
       <div class="condition-header" onclick="ConditionUI._toggleCollapse('${cond.id}', event)">
+        <input type="checkbox" class="cond-enable-checkbox" title="Выполнять это условие"
+          ${isEnabled ? 'checked' : ''}
+          onclick="ConditionUI._toggleEnable('${cond.id}', event)" />
         <div class="condition-badge">${num}</div>
-        <span class="condition-title">Условие ${num} ${summaryText}</span>
+        <span class="condition-title">Условие ${num} ${summaryContent}</span>
         <div class="condition-header-btns">
           <button class="cond-toggle-btn" title="${isCollapsed ? 'Развернуть' : 'Свернуть'}"
             onclick="ConditionUI._toggleCollapse('${cond.id}', event)">${isCollapsed ? '▼' : '▲'}</button>
@@ -670,12 +681,22 @@ const ConditionUI = (() => {
 
   function _toggleCollapse(id, e) {
     if (e) {
-      if (e.target.closest('.cond-move-btn') || e.target.closest('.cond-delete-btn')) {
+      if (e.target.closest('.cond-move-btn') || e.target.closest('.cond-delete-btn') || e.target.closest('.cond-enable-checkbox')) {
         return;
       }
       e.stopPropagation();
     }
     toggleCollapse(id);
+  }
+
+  function _toggleEnable(id, e) {
+    if (e && e.stopPropagation) e.stopPropagation();
+    const c = findCond(id);
+    if (c) {
+      c.enabled = e.target.checked;
+      notify();
+      render();
+    }
   }
 
   function _moveUp(id, e) {
@@ -814,7 +835,7 @@ const ConditionUI = (() => {
     getCurrentProfileId: () => currentProfileId,
     addCondition, removeCondition, moveUp, moveDown, toggleCollapse, render,
     // Handlers for inline onclick
-    _toggleCollapse, _moveUp, _moveDown, _removeCondition,
+    _toggleCollapse, _toggleEnable, _moveUp, _moveDown, _removeCondition,
     _setSourceField, _setOperation, _setSeparator,
     _addOutput, _removeOutput,
     _setOutputType, _setOutputIndex, _setOutputTarget,

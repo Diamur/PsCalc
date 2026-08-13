@@ -251,6 +251,7 @@ const ConditionEngine = (() => {
     for (let i = 0; i < conditions.length; i++) {
       const cond = conditions[i];
       if (!cond || !cond.operation) continue;
+      if (cond.enabled === false) continue;
 
       const op = OPERATIONS[cond.operation];
       if (!op) continue;

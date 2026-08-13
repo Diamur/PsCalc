@@ -903,6 +903,23 @@ body {
   color: var(--accent);
 }
 
+.condition-card.is-disabled {
+  opacity: 0.5;
+}
+
+.condition-card.is-disabled .condition-badge {
+  background: var(--text-muted);
+}
+
+.cond-enable-checkbox {
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+  accent-color: var(--accent);
+  margin-right: 2px;
+  flex-shrink: 0;
+}
+
 .condition-badge {
   display: flex;
   align-items: center;

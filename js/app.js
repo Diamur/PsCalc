@@ -442,7 +442,7 @@ function onCalculateDone(result) {
   const conditions = ConditionUI.getConditions();
   const deleteReports = [];
   conditions.forEach((cond, idx) => {
-    if (cond.operation === 'deleteRow' || (cond._deletedCount && cond._deletedCount > 0)) {
+    if (cond.enabled !== false && (cond.operation === 'deleteRow' || (cond._deletedCount && cond._deletedCount > 0))) {
       const count = cond._deletedCount || 0;
       const msg = `Условие ${idx + 1}: удалено ${count} строк`;
       deleteReports.push(msg);
