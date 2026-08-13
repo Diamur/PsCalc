@@ -83,6 +83,19 @@ function parseDate(value) {
 }
 
 /**
+ * Форматирует объект Date в строку DD.MM.YYYY.
+ * @param {Date} date
+ * @returns {string}
+ */
+function formatDate(date) {
+  if (!date || isNaN(date.getTime())) return '';
+  const day   = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year  = date.getFullYear();
+  return `${day}.${month}.${year}`;
+}
+
+/**
  * Вычисляет ISO 8601 номер недели из объекта Date.
  * Правила ISO 8601:
  *   - Понедельник — первый день недели.
@@ -106,35 +119,55 @@ function getISOWeek(date) {
 // ——— Главная функция преобразования ———
 
 function transformRow(sourceRow, params, conditions) {
+  // ——— 0. Получаем текущее сопоставление колонок ———
+  const mapping = (typeof ColumnMappingUI !== 'undefined') ? ColumnMappingUI.getMappings() : {};
+
+  function getSrcHeader(key, defaultHeader) {
+    const src = mapping[key];
+    if (!src || src.startsWith('__')) return defaultHeader;
+    return src;
+  }
+
+  const dateHeader   = getSrcHeader('date', 'Дата');
+  const qtyHeader    = getSrcHeader('qty', 'Количество');
+  const priceHeader  = getSrcHeader('price', 'Цена');
+  const availHeader  = getSrcHeader('availableQty', 'Доступное количество');
+  const cellHeader   = getSrcHeader('cell', 'Ячейка');
+  const ssccHeader   = getSrcHeader('sscc', 'Номер SSCC');
+  const rejHeader    = getSrcHeader('rejectReason', 'Причина отбраковки');
+  const blockHeader  = getSrcHeader('blockReason', 'Причины блокировки');
+  const clientHeader = getSrcHeader('client', 'depositor');
+
   // ——— 1. Базовые вычисления (дата, неделя, числа) ———
-  const qty          = Normalizer.parseNumber(sourceRow['Количество']);
-  const price        = Normalizer.parseNumber(sourceRow['Цена']);
-  const availableQty = Normalizer.parseNumber(sourceRow['Доступное количество']);
+  const qty          = Normalizer.parseNumber(sourceRow[qtyHeader]);
+  const price        = Normalizer.parseNumber(sourceRow[priceHeader]);
+  const availableQty = Normalizer.parseNumber(sourceRow[availHeader]);
 
   const safeQty   = isNaN(qty)          ? 0 : qty;
   const safePrice = isNaN(price)        ? 0 : price;
   const safeAvail = isNaN(availableQty) ? 0 : availableQty;
 
-  const dateRaw = sourceRow['Дата'] || '';
+  const dateRaw = sourceRow[dateHeader] !== undefined ? sourceRow[dateHeader] : (sourceRow['stc_EntryDate'] || sourceRow['Дата'] || '');
   const dateObj = parseDate(dateRaw);
+  const formattedDate = dateObj ? formatDate(dateObj) : dateRaw;
   const weekNum = dateObj ? getISOWeek(dateObj) : '';
 
   // ——— 2. Создаём базовую строку со всеми дефолтными значениями ———
-  // Это позволит условиям читать уже готовые поля (например, Клиент), 
-  // а также перезаписывать их.
   const baseRow = Object.assign({}, sourceRow);
-  baseRow['date']         = dateRaw;
-  baseRow['weekNum']      = weekNum;
-  baseRow['warehouse']    = Rules.getWarehouse(sourceRow, params);
-  baseRow['client']       = Rules.getClient(sourceRow, params);
-  baseRow['qty']          = safeQty;
-  baseRow['price']        = safePrice;
-  baseRow['sum']          = parseFloat((safeQty * safePrice).toFixed(10));
-  baseRow['availableQty'] = safeAvail;
-  baseRow['cell']         = String(sourceRow['Ячейка'] || '');
-  baseRow['sscc']         = String(sourceRow['Номер SSCC'] || '');
-  baseRow['rejectReason'] = String(sourceRow['Причина отбраковки'] || '');
-  baseRow['blockReason']  = String(sourceRow['Причины блокировки'] || '');
+  baseRow['date']          = formattedDate || dateRaw;
+  baseRow['Дата']          = formattedDate || dateRaw;
+  if (sourceRow['stc_EntryDate'] !== undefined) baseRow['stc_EntryDate'] = sourceRow['stc_EntryDate'];
+  baseRow['weekNum']       = weekNum;
+  baseRow['warehouse']     = Rules.getWarehouse(sourceRow, params);
+  baseRow['client']        = Rules.getClient(sourceRow, params, clientHeader);
+  baseRow['qty']           = safeQty;
+  baseRow['price']         = safePrice;
+  baseRow['sum']           = parseFloat((safeQty * safePrice).toFixed(10));
+  baseRow['availableQty']  = safeAvail;
+  baseRow['cell']          = String(sourceRow[cellHeader] !== undefined ? sourceRow[cellHeader] : (sourceRow['Ячейка'] || ''));
+  baseRow['sscc']          = String(sourceRow[ssccHeader] !== undefined ? sourceRow[ssccHeader] : (sourceRow['Номер SSCC'] || ''));
+  baseRow['rejectReason']  = String(sourceRow[rejHeader] !== undefined ? sourceRow[rejHeader] : (sourceRow['Причина отбраковки'] || ''));
+  baseRow['blockReason']   = String(sourceRow[blockHeader] !== undefined ? sourceRow[blockHeader] : (sourceRow['Причины блокировки'] || ''));
 
   // ——— 3. Пайплайн пользовательских условий ———
   const workingRow = ConditionEngine.execute(baseRow, conditions || []);
@@ -147,7 +180,7 @@ function transformRow(sourceRow, params, conditions) {
     ? String(workingRow['artAndDesc'])
     : [article, description].filter(Boolean).join(' ');
 
-  return {
+  const res = {
     date:         workingRow['date'],
     weekNum:      workingRow['weekNum'],
     warehouse:    workingRow['warehouse'],
@@ -159,8 +192,8 @@ function transformRow(sourceRow, params, conditions) {
     qty:          workingRow['qty'],
     price:        workingRow['price'],
     sum:          workingRow['sum'],
-    emptyColumn1: '',
-    emptyColumn2: '',
+    emptyColumn1: workingRow['emptyColumn1'] !== undefined ? workingRow['emptyColumn1'] : '',
+    emptyColumn2: workingRow['emptyColumn2'] !== undefined ? workingRow['emptyColumn2'] : '',
     artAndDesc:   artAndDesc,
     cell:         workingRow['cell'],
     sscc:         workingRow['sscc'],
@@ -168,4 +201,24 @@ function transformRow(sourceRow, params, conditions) {
     rejectReason: workingRow['rejectReason'],
     blockReason:  workingRow['blockReason'],
   };
+
+  const allResultCols = (typeof ColumnMappingUI !== 'undefined' && typeof ColumnMappingUI.getAllResultColumns === 'function')
+    ? ColumnMappingUI.getAllResultColumns()
+    : OUTPUT_COLUMNS;
+
+  allResultCols.forEach(col => {
+    const k = col.key;
+    if (!k) return;
+    const lbl = col.label || k;
+
+    if (workingRow[k] !== undefined && workingRow[k] !== '') {
+      res[k] = workingRow[k];
+    } else if (workingRow[lbl] !== undefined && workingRow[lbl] !== '') {
+      res[k] = workingRow[lbl];
+    } else if ((res[k] === undefined || res[k] === '') && mapping[k] && !mapping[k].startsWith('__') && sourceRow[mapping[k]] !== undefined) {
+      res[k] = sourceRow[mapping[k]];
+    }
+  });
+
+  return res;
 }

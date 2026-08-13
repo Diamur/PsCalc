@@ -15,95 +15,208 @@
  */
 const ConditionEngine = (() => {
 
-  // ================================================================
-  // РЕЕСТР ОПЕРАЦИЙ
-  // Сигнатура: fn(workingRow, condition) → void
-  // ================================================================
+  let cachedFieldMap = null;
+  let cachedColsRef = null;
+
+  function getFieldMap() {
+    const cols = (typeof ColumnMappingUI !== 'undefined' && typeof ColumnMappingUI.getAllResultColumns === 'function')
+      ? ColumnMappingUI.getAllResultColumns()
+      : (typeof OUTPUT_COLUMNS !== 'undefined' ? OUTPUT_COLUMNS : []);
+    
+    if (cachedFieldMap && cachedColsRef === cols) {
+      return cachedFieldMap;
+    }
+
+    cachedColsRef = cols;
+    const map = new Map();
+    cols.forEach(c => {
+      const k = c.key ? String(c.key).trim().toLowerCase() : '';
+      const l = c.label ? String(c.label).trim().toLowerCase() : '';
+      const related = [];
+      if (c.key) related.push(c.key);
+      if (c.label && c.label !== c.key) related.push(c.label);
+      if (k) map.set(k, related);
+      if (l) map.set(l, related);
+    });
+    cachedFieldMap = map;
+    return map;
+  }
+
+  function getAllFieldCandidates(workingRow, fieldName) {
+    if (!fieldName) return [''];
+    const fnStr = String(fieldName).trim();
+    const fnLower = fnStr.toLowerCase();
+
+    const candidates = [];
+    const addCand = (val) => {
+      if (val !== undefined && val !== null) {
+        const s = String(val).trim();
+        if (!candidates.includes(s)) candidates.push(s);
+      }
+    };
+
+    addCand(workingRow[fnStr]);
+
+    const fMap = getFieldMap();
+    const relatedKeys = fMap.get(fnLower);
+    if (relatedKeys) {
+      for (let i = 0; i < relatedKeys.length; i++) {
+        const rKey = relatedKeys[i];
+        addCand(workingRow[rKey]);
+        if (workingRow._initial) addCand(workingRow._initial[rKey]);
+      }
+    }
+
+    if (workingRow._initial) {
+      addCand(workingRow._initial[fnStr]);
+    }
+
+    if (candidates.length === 0) candidates.push('');
+
+    return candidates;
+  }
+
+  function getFieldValue(workingRow, fieldName, preferInitial = false) {
+    const cands = getAllFieldCandidates(workingRow, fieldName);
+    return cands.length > 0 ? cands[0] : '';
+  }
+
+  function setFieldValue(workingRow, fieldName, value) {
+    if (!fieldName) return;
+    const fnStr = String(fieldName).trim();
+    const fnLower = fnStr.toLowerCase();
+    workingRow[fnStr] = value;
+
+    const fMap = getFieldMap();
+    const relatedKeys = fMap.get(fnLower);
+    if (relatedKeys) {
+      for (let i = 0; i < relatedKeys.length; i++) {
+        workingRow[relatedKeys[i]] = value;
+      }
+    }
+  }
 
   const OPERATIONS = {
 
     /**
      * 'split' — разбить значение поля по разделителю.
-     *
-     * condition.parameters:
-     *   separator {string}  — разделитель (например " - ")
-     *   outputs   {Array}   — массив маппингов:
-     *     [{ id, type: 'index'|'rest', index: number, targetField: string }]
-     *
-     * Логика:
-     *   parts = sourceValue.split(separator)
-     *
-     *   type='index': workingRow[targetField] = parts[index].trim()
-     *   type='rest':  workingRow[targetField] = parts.slice(index).join(separator).trim()
      */
-    'split': function splitOp(workingRow, condition) {
-      const sep     = (condition.parameters && condition.parameters.separator) || '';
-      const outputs = (condition.parameters && condition.parameters.outputs)  || [];
+    'split': function(workingRow, cond) {
+      const p = cond.parameters || {};
+      const sep = p.separator !== undefined ? p.separator : ' - ';
+      const srcVal = getFieldValue(workingRow, cond.sourceField);
 
-      // Читаем исходное значение из workingRow
-      // (позволяет условию N+1 использовать результат условия N)
-      const raw = workingRow[condition.sourceField];
-      const sourceValue = raw !== undefined && raw !== null ? String(raw) : '';
+      if (!srcVal) return;
 
-      // Разбиваем. Если разделитель пуст — весь текст в [0]
-      const parts = sep.length > 0 ? sourceValue.split(sep) : [sourceValue];
+      const parts = srcVal.split(sep);
+      const outputs = p.outputs || [];
 
-      for (const output of outputs) {
+      for (let i = 0; i < outputs.length; i++) {
+        const output = outputs[i];
         if (!output.targetField) continue;
 
         let value = '';
-
         if (output.type === 'index') {
-          // Конкретный элемент по индексу
-          const elem = parts[output.index];
-          value = elem !== undefined ? String(elem).trim() : '';
-
+          value = parts[output.index] !== undefined ? parts[output.index].trim() : '';
         } else if (output.type === 'rest') {
-          // Оставшиеся элементы начиная с индекса, объединённые исходным разделителем
           value = parts.slice(output.index).join(sep).trim();
         }
 
-        workingRow[output.targetField] = value;
+        setFieldValue(workingRow, output.targetField, value);
       }
     },
+    /**
+     * 'compare' — подстановка значения по совпадению шаблона.
+     */
+    'compare': function(workingRow, cond) {
+      const p = cond.parameters || {};
+      if (!p.targetField) return;
 
-    // ——— Место для будущих операций ———
-    // 'assign':    function(workingRow, cond) { ... },
-    // 'concat':    function(workingRow, cond) { ... },
-    // 'replace':   function(workingRow, cond) { ... },
-    // 'condition': function(workingRow, cond) { ... },  // IF/ELSE
+      const patternVal = String(p.pattern ?? '').trim();
+      const cType = p.comparisonType || 'equals';
+      const resultVal = p.resultValue !== undefined ? String(p.resultValue) : '';
+
+      if (cond._cachedPattern !== patternVal || cond._cachedCType !== cType) {
+        cond._cachedPattern = patternVal;
+        cond._cachedCType = cType;
+        cond._compiledRegex = null;
+
+        const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        let regexStr = '';
+        if (cType === 'equals') {
+          if (patternVal.includes('*')) {
+            regexStr = '^' + patternVal.split('*').map(escapeRegex).join('[\\s\\S]*') + '$';
+          }
+        } else {
+          if (patternVal === '') {
+            regexStr = '';
+          } else if (patternVal.includes('*')) {
+            regexStr = '^' + patternVal.split('*').map(escapeRegex).join('[\\s\\S]*') + '$';
+          } else {
+            regexStr = escapeRegex(patternVal);
+          }
+        }
+        if (regexStr) {
+          try {
+            cond._compiledRegex = new RegExp(regexStr, 'i');
+          } catch(e) {
+            cond._compiledRegex = null;
+          }
+        }
+      }
+
+      const candidates = getAllFieldCandidates(workingRow, cond.sourceField);
+      let match = false;
+      let matchedVal = '';
+      const pLower = patternVal.toLowerCase();
+
+      for (let i = 0; i < candidates.length; i++) {
+        const srcVal = candidates[i];
+        const sLower = srcVal.toLowerCase();
+
+        if (cType === 'equals') {
+          if (cond._compiledRegex) {
+            if (cond._compiledRegex.test(srcVal)) { match = true; matchedVal = srcVal; break; }
+          } else {
+            if (sLower === pLower) { match = true; matchedVal = srcVal; break; }
+            if (sLower.startsWith(pLower) && (sLower.length === pLower.length || sLower[pLower.length] === ' ' || sLower[pLower.length] === 'T')) {
+              match = true;
+              matchedVal = srcVal;
+              break;
+            }
+          }
+        } else if (cType === 'contains') {
+          if (patternVal === '') { match = true; matchedVal = srcVal; break; }
+          if (cond._compiledRegex && cond._compiledRegex.test(srcVal)) { match = true; matchedVal = srcVal; break; }
+        } else if (cType === 'notContains') {
+          if (patternVal === '') { match = false; break; }
+          if (cond._compiledRegex) {
+            if (!cond._compiledRegex.test(srcVal)) { match = true; matchedVal = srcVal; break; }
+          }
+        }
+      }
+
+      if (match) {
+        let finalVal = resultVal;
+        if (finalVal.includes('[v]') || finalVal.includes('[V]')) {
+          const valToUse = (matchedVal !== undefined && matchedVal !== null) ? matchedVal : getFieldValue(workingRow, cond.sourceField);
+          finalVal = finalVal.replace(/\[v\]/gi, () => valToUse);
+        }
+        setFieldValue(workingRow, p.targetField, finalVal);
+      }
+    },
   };
 
-  // ================================================================
-  // ПУБЛИЧНОЕ API
-  // ================================================================
-
-  /**
-   * Регистрирует новую операцию без изменения движка.
-   *
-   * @param {string}   name — идентификатор операции (например 'assign')
-   * @param {Function} fn   — function(workingRow, condition) → void
-   */
   function registerOperation(name, fn) {
     OPERATIONS[name] = fn;
   }
 
-  /**
-   * Выполняет цепочку условий для одной исходной строки CSV.
-   *
-   * @param {Object} sourceRow  — исходная строка (НЕ мутируется)
-   * @param {Array}  conditions — массив конфигов условий
-   * @returns {Object}          — workingRow с результатами
-   */
   function execute(sourceRow, conditions) {
-    // ——— Создаём рабочую копию. sourceRow остаётся неизменным. ———
     const workingRow = Object.assign({}, sourceRow);
+    workingRow._initial = Object.assign({}, sourceRow);
 
-    // Инициализируем целевые поля (OUTPUT_COLUMNS.key).
-    // Используем проверку `in`, чтобы не затереть одноимённые CSV-поля.
-    // (OUTPUT_COLUMNS ключи — camelCase английские; CSV-поля — русские.
-    //  Коллизий нет, но проверка добавляет защиту.)
-    for (const col of OUTPUT_COLUMNS) {
+    for (let i = 0; i < OUTPUT_COLUMNS.length; i++) {
+      const col = OUTPUT_COLUMNS[i];
       if (!(col.key in workingRow)) {
         workingRow[col.key] = '';
       }
@@ -111,20 +224,16 @@ const ConditionEngine = (() => {
 
     if (!Array.isArray(conditions)) return workingRow;
 
-    // Применяем условия строго по порядку
-    for (const cond of conditions) {
+    for (let i = 0; i < conditions.length; i++) {
+      const cond = conditions[i];
       if (!cond || !cond.operation) continue;
 
       const op = OPERATIONS[cond.operation];
-      if (!op) {
-        console.warn(`ConditionEngine: неизвестная операция "${cond.operation}"`);
-        continue;
-      }
+      if (!op) continue;
 
       try {
         op(workingRow, cond);
       } catch (err) {
-        // Не ломаем всю строку из-за ошибки в одном условии
         console.error(`ConditionEngine: ошибка в условии "${cond.id}" (${cond.operation}):`, err);
       }
     }
@@ -132,62 +241,9 @@ const ConditionEngine = (() => {
     return workingRow;
   }
 
-  /**
-   * Список зарегистрированных операций.
-   * @returns {string[]}
-   */
   function getOperationNames() {
     return Object.keys(OPERATIONS);
   }
 
-  return { execute, registerOperation, getOperationNames };
+  return { execute, registerOperation, getOperationNames, getFieldValue, setFieldValue, getAllFieldCandidates };
 })();
-
-// ================================================================
-// ВСТРОЕННЫЕ ДОПОЛНИТЕЛЬНЫЕ ОПЕРАЦИИ
-// ================================================================
-
-ConditionEngine.registerOperation('compare', function(workingRow, cond) {
-  const p = cond.parameters || {};
-  if (!p.targetField) return;
-
-  const sourceVal = String(workingRow[cond.sourceField] ?? '').trim();
-  const patternVal = String(p.pattern ?? '').trim();
-  const cType = p.comparisonType || 'equals';
-  const resultVal = p.resultValue !== undefined ? String(p.resultValue) : '';
-
-  let match = false;
-
-  if (cType === 'equals') {
-    match = (sourceVal === patternVal);
-  } else if (cType === 'contains' || cType === 'notContains') {
-    if (patternVal === '') {
-      match = (cType === 'contains');
-    } else {
-      const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      let isRegex = patternVal.includes('*');
-      let regexStr = '';
-      if (isRegex) {
-        regexStr = patternVal.split('*').map(escapeRegex).join('.*');
-      } else {
-        regexStr = '.*' + escapeRegex(patternVal) + '.*';
-      }
-      
-      try {
-        const regex = new RegExp('^' + regexStr + '$');
-        match = regex.test(sourceVal);
-      } catch(e) {
-        // Fallback for invalid regex if something slips through
-        match = false; 
-      }
-      
-      if (cType === 'notContains') {
-        match = !match;
-      }
-    }
-  }
-
-  if (match) {
-    workingRow[p.targetField] = resultVal;
-  }
-});

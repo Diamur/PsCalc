@@ -105,29 +105,32 @@ body {
   display: flex;
   align-items: center;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
-  color: var(--text-secondary);
-  background: var(--bg-surface-2);
-  padding: 3px 10px;
-  border: 1px solid var(--border);
+  color: #ffffff;
+  background: linear-gradient(135deg, #0969da 0%, #0550ae 100%);
+  padding: 4px 12px;
+  border: 1px solid #0550ae;
   border-radius: var(--radius-sm);
+  box-shadow: 0 2px 6px rgba(9, 105, 218, 0.25);
   user-select: none;
   white-space: nowrap;
 }
 
 .header-clock-item {
   cursor: default;
-  transition: color 0.18s ease;
+  color: #ffffff;
+  transition: opacity 0.18s ease;
 }
 
 .header-clock-item:hover {
-  color: var(--accent);
+  opacity: 0.85;
 }
 
 .header-clock-sep {
-  color: var(--border);
-  margin: 0 6px;
+  color: rgba(255, 255, 255, 0.45);
+  margin: 0 8px;
   font-weight: 300;
   user-select: none;
 }
@@ -1938,7 +1941,11 @@ body {
 /* Левая панель */
 .drawer-left {
   left: 0;
-  width: 560px;
+  width: -webkit-fit-content;
+  width: -moz-fit-content;
+  width: fit-content;
+  min-width: 480px;
+  max-width: calc(100vw - 32px);
   transform: translateX(-100%);
 }
 
@@ -1976,4 +1983,262 @@ body {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+/* ——— Панель колонок и соответствий ——— */
+.drawer-columns-panel {
+  width: -webkit-fit-content;
+  width: -moz-fit-content;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.column-mapping-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.columns-hint-bar {
+  padding: 6px 12px;
+  background: var(--info-bg, rgba(9, 105, 218, 0.08));
+  border: 1px solid rgba(9, 105, 218, 0.25);
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  font-size: 12px;
+  margin-bottom: 8px;
+  animation: fadeInUp 0.18s ease;
+}
+
+.col-map-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+}
+
+.column-mapping-table {
+  width: -webkit-max-content;
+  width: -moz-max-content;
+  width: max-content;
+  max-width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.column-mapping-table th {
+  background: var(--bg-surface-3);
+  padding: 6px 10px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+}
+
+.column-mapping-table th:last-child {
+  border-right: none;
+}
+
+.column-mapping-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.column-mapping-table td:last-child {
+  border-right: none;
+}
+
+.column-mapping-table tr:hover td {
+  background: var(--bg-surface-2);
+}
+
+.column-mapping-table tr:last-child td {
+  border-bottom: none;
+}
+
+.col-map-source-select {
+  width: auto;
+  min-width: 150px;
+  max-width: 220px;
+  height: 26px;
+  font-size: 12px;
+  padding: 2px 6px;
+  transition: all 0.18s ease;
+}
+
+/* 1. Активные исходные колонки CSV — подсвечены и выделены */
+.col-map-source-select.col-map-status-active {
+  background-color: #f0f7ff !important;
+  color: #0969da !important;
+  border-color: #54a0ff !important;
+  font-weight: 600 !important;
+  box-shadow: 0 1px 3px rgba(9, 105, 218, 0.12);
+}
+
+/* 2. Рассчитывается системой / Заполняется условиями / Пустое — "погашенные" */
+.col-map-source-select.col-map-status-system,
+.col-map-source-select.col-map-status-cond {
+  background-color: #f6f8fa !important;
+  color: #6e7681 !important;
+  font-style: italic !important;
+  opacity: 0.75;
+  border-color: var(--border) !important;
+  font-weight: normal !important;
+}
+
+.col-map-source-select.col-map-status-empty,
+.col-map-source-select.col-map-status-none {
+  background-color: #f6f8fa !important;
+  color: #8b949e !important;
+  font-style: italic !important;
+  opacity: 0.65;
+  border-color: var(--border) !important;
+  font-weight: normal !important;
+}
+
+/* Подсветка опций внутри выпадающего списка */
+.col-map-source-select optgroup[label*="Исходные"] option {
+  font-weight: 600;
+  color: #0969da;
+}
+
+.col-map-target-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.col-map-target-input {
+  width: auto;
+  min-width: 120px;
+  max-width: 180px;
+  height: 26px;
+  font-size: 12px;
+  padding: 2px 6px;
+}
+
+.col-map-key-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 2px 5px;
+  white-space: nowrap;
+  user-select: none;
+}
+
+/* ——— Коронка управления выгрузкой в Excel ——— */
+.column-mapping-table .col-map-th-excel {
+  width: 70px;
+  text-align: center;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.column-mapping-table .col-map-td-excel {
+  width: 70px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.col-map-excel-header-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 11px;
+}
+
+.col-map-excel-header-label input[type="checkbox"],
+.col-map-excel-checkbox {
+  cursor: pointer;
+  width: 15px;
+  height: 15px;
+  vertical-align: middle;
+}
+
+/* ——— Пользовательские пустые колонки ——— */
+.col-map-add-bar {
+  margin-top: 12px;
+  display: flex;
+  justify-content: flex-start;
+}
+
+.btn-delete-custom-col {
+  padding: 2px 6px;
+  font-size: 11px;
+  color: #cf222e;
+  background: rgba(207, 34, 46, 0.08);
+  border: 1px solid rgba(207, 34, 46, 0.25);
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+  margin-left: 4px;
+}
+
+.btn-delete-custom-col:hover {
+  background: #cf222e;
+  color: #ffffff;
+  border-color: #cf222e;
+}
+
+/* ——— Колонка «ИСХОДНЫЙ ФАЙЛ» ——— */
+.column-mapping-table .col-map-th-origfile {
+  width: auto;
+  white-space: nowrap;
+}
+
+.column-mapping-table .col-map-td-origfile {
+  width: auto;
+  vertical-align: middle;
+}
+
+.col-map-orig-tag {
+  display: inline-block;
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  font-weight: 600;
+  color: #0969da;
+  background: rgba(9, 105, 218, 0.08);
+  border: 1px solid rgba(9, 105, 218, 0.2);
+  padding: 2px 7px;
+  border-radius: 4px;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.col-map-orig-empty {
+  color: var(--text-muted, #8c959f);
+  font-size: 11px;
+  font-style: italic;
+  padding-left: 4px;
+}
+
+.col-map-orig-missing {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 500;
+  color: #cf222e;
+  background: rgba(207, 34, 46, 0.08);
+  border: 1px solid rgba(207, 34, 46, 0.2);
+  padding: 2px 7px;
+  border-radius: 4px;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
 }

@@ -84,11 +84,17 @@ const TableController = (() => {
     return isNaN(n) ? String(v) : n.toLocaleString('ru-RU');
   }
   const NUMERIC_KEYS = new Set(['qty','price','sum','availableQty','weekNum']);
-
   function colKey(h, isOrig)   { return isOrig ? h : h.key; }
   function colLabel(h, isOrig) { return isOrig ? h : h.label; }
   function getFilters(tab)     { return tab === 'original' ? state.originalFilters : state.resultFilters; }
-  function getContainer(tab)   { return tab === 'original' ? els.originalContainer : els.resultContainer; }
+
+  function getContainer(tab) {
+    if (typeof els !== 'undefined' && els) {
+      if (tab === 'original' && els.originalContainer) return els.originalContainer;
+      if (tab === 'result' && els.resultContainer) return els.resultContainer;
+    }
+    return document.getElementById(tab === 'original' ? 'original-preview-container' : 'result-preview-container');
+  }
 
   // Нормализация значения ячейки для фильтра
   function cellVal(raw) {
@@ -582,12 +588,33 @@ const TableController = (() => {
   // ================================================================
 
   function renderTable(tab, container) {
+    if (!container) {
+      container = getContainer(tab);
+    }
+    if (!container) {
+      container = document.getElementById(tab === 'original' ? 'original-table-container' : 'result-table-container');
+    }
+    if (!container) return;
+
     container.innerHTML = '';
     closePanel();
 
+    function getResultHeaders() {
+      if (window.ColumnMappingUI && typeof window.ColumnMappingUI.getAllResultColumns === 'function') {
+        return window.ColumnMappingUI.getAllResultColumns();
+      }
+      if (window.ColumnMappingUI && typeof window.ColumnMappingUI.getOutputCols === 'function') {
+        return window.ColumnMappingUI.getOutputCols();
+      }
+      return OUTPUT_COLUMNS;
+    }
+
     const isOrig  = tab === 'original';
     const rows    = isOrig ? AppState.parsedRows : AppState.resultRows;
-    const headers = isOrig ? AppState.csvHeaders : OUTPUT_COLUMNS;
+    const headers = isOrig ? AppState.csvHeaders : getResultHeaders();
+
+    console.log('[PsCalc Table] rendering tab:', tab, 'headers count:', headers.length,
+      'header keys:', headers.map(h => typeof h === 'object' ? h.key : h));
 
     if (!rows || rows.length === 0) {
       renderColumnsPanel(tab, headers, isOrig);
@@ -898,8 +925,12 @@ const TableController = (() => {
   // ================================================================
 
   function renderAll() {
+    state.originalSearchIndex = null;
+    state.resultSearchIndex = null;
     renderTable('original', els.originalContainer);
-    if (AppState.resultReady) renderTable('result', els.resultContainer);
+    if (AppState.resultReady || (AppState.resultRows && AppState.resultRows.length > 0)) {
+      renderTable('result', els.resultContainer);
+    }
   }
 
   /**
@@ -1071,7 +1102,7 @@ const TableController = (() => {
     const tab = activeTabName();
     const isOrig = tab === 'original';
     const rows = isOrig ? AppState.parsedRows : AppState.resultRows;
-    const headers = isOrig ? AppState.csvHeaders : OUTPUT_COLUMNS;
+    const headers = isOrig ? AppState.csvHeaders : (window.ColumnMappingUI && typeof window.ColumnMappingUI.getAllResultColumns === 'function' ? window.ColumnMappingUI.getAllResultColumns() : (window.ColumnMappingUI && typeof window.ColumnMappingUI.getOutputCols === 'function' ? window.ColumnMappingUI.getOutputCols() : OUTPUT_COLUMNS));
     
     const searchQ = (tab === 'original' ? state.originalSearch : state.resultSearch) || (gsInput ? gsInput.value : '');
     const replaceText = (gsReplaceInput ? gsReplaceInput.value : '') || '';
@@ -1266,13 +1297,35 @@ const TableController = (() => {
     });
   }
 
+  function renderResult() {
+    state.resultSearchIndex = null;
+    const cont = getContainer('result');
+    renderTable('result', cont);
+  }
+
+  function renderOriginal() {
+    state.originalSearchIndex = null;
+    const cont = getContainer('original');
+    renderTable('original', cont);
+  }
+
+  function scrollToRight(tab) {
+    const c = getContainer(tab);
+    if (!c) return;
+    const w = c.querySelector('.vt-body-wrap') || c.querySelector('.table-scroll-wrapper');
+    if (w) w.scrollLeft = w.scrollWidth;
+  }
+
   return {
-    render:           () => renderTable('result',   els.resultContainer),
-    renderOriginal:   () => renderTable('original', els.originalContainer),
+    render:           renderResult,
+    renderResult:     renderResult,
+    renderOriginal:   renderOriginal,
     renderAll,
     resetResultFilters,
     resetAllFilters,
     clearAll,
+    scrollToTop,
+    scrollToRight,
     onTabSwitch:      updateSearchUI
   };
 

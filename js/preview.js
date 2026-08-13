@@ -68,14 +68,20 @@ const Preview = (() => {
     const previewRows = rows.slice(0, CONFIG.previewRowCount);
     container.appendChild(buildCountInfo(previewRows.length, rows.length));
 
-    // Заголовки из OUTPUT_COLUMNS
-    const theadCells = OUTPUT_COLUMNS.map(col =>
+    const cols = (typeof ColumnMappingUI !== 'undefined' && typeof ColumnMappingUI.getAllResultColumns === 'function')
+      ? ColumnMappingUI.getAllResultColumns()
+      : ((typeof ColumnMappingUI !== 'undefined' && typeof ColumnMappingUI.getOutputCols === 'function')
+        ? ColumnMappingUI.getOutputCols()
+        : OUTPUT_COLUMNS);
+
+    // Заголовки из getOutputCols
+    const theadCells = cols.map(col =>
       `<th>${escHtml(col.label)}</th>`
     ).join('');
 
     // Строки
     const tbodyRows = previewRows.map(row => {
-      const cells = OUTPUT_COLUMNS.map(col => {
+      const cells = cols.map(col => {
         const val = row[col.key];
         const display = NUMERIC_KEYS.has(col.key) ? formatNum(val) : escHtml(val);
         return `<td>${display}</td>`;

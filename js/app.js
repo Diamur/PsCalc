@@ -174,27 +174,28 @@ function switchTab(tabName) {
   }
 
   if (AppState.parsedRows.length > 0) {
-    // В режиме виртуализации (showAll) нужно пересчитать размеры после показа контейнера,
-    // т.к. clientHeight был 0 пока панель была скрыта.
-    // В обычном режиме ре-рендер нужен только если контейнер пуст.
     if (isOriginal) {
-      const isEmpty = !els.originalContainer.hasChildNodes();
-      if (CONFIG.showAll || isEmpty) {
+      if (window.TableController && typeof TableController.renderOriginal === 'function') {
         TableController.renderOriginal();
       }
     } else if (AppState.resultReady) {
-      const isEmpty = !els.resultContainer.hasChildNodes();
-      if (CONFIG.showAll || isEmpty) {
+      if (window.TableController && typeof TableController.renderResult === 'function') {
+        TableController.renderResult();
+      } else if (window.TableController && typeof TableController.render === 'function') {
         TableController.render();
       }
     }
   }
 }
 
+window.switchTab = switchTab;
+
 function initTabs() {
   els.tabBtnOriginal.addEventListener('click', () => switchTab('original'));
   els.tabBtnResult.addEventListener('click', () => {
-    if (AppState.resultReady) switchTab('result');
+    if (AppState.resultReady) {
+      switchTab('result');
+    }
   });
 }
 
@@ -274,9 +275,26 @@ function handleFile(file) {
 }
 
 function onParseDone(result) {
+  let emptyCounter = 0;
+  const processedHeaders = (result.headers || []).map(h => {
+    const str = String(h || '').trim();
+    if (str !== '') return str;
+    emptyCounter++;
+    return emptyCounter === 1 ? '(без названия)' : `(без названия) ${emptyCounter}`;
+  });
+
   AppState.parsedRows  = result.rows;
-  AppState.csvHeaders  = result.headers;
+  AppState.csvHeaders  = processedHeaders;
   AppState.parseErrors = result.errors;
+
+  console.log('[PsCalc CSV]', AppState.csvHeaders);
+
+  if (typeof ColumnMappingUI !== 'undefined') {
+    ColumnMappingUI.setHeaders(AppState.csvHeaders);
+    ColumnMappingUI.render();
+  } else {
+    console.error('[PsCalc Columns] ColumnMappingUI is unavailable');
+  }
 
   // Обновляем блок информации о файле
   els.infoFileName.textContent    = AppState.fileName;
@@ -290,7 +308,7 @@ function onParseDone(result) {
   els.previewSection.style.display    = '';
 
   // Передаём заголовки в конструктор условий
-  ConditionUI.setHeaders(result.headers);
+  ConditionUI.setHeaders(processedHeaders);
 
   // Сбрасываем фильтры при загрузке нового файла
   TableController.clearAll();
@@ -332,6 +350,10 @@ function handleCalculate() {
   hideError();
   hideStatus();
 
+  if (window.ColumnMappingUI && typeof window.ColumnMappingUI.clearColumnsCache === 'function') {
+    window.ColumnMappingUI.clearColumnsCache();
+  }
+
   // Снимок параметров и условий на момент запуска расчёта
   const params     = {
     warehouseName:     CONFIG.warehouseName,
@@ -350,22 +372,29 @@ function handleCalculate() {
   els.btnCalculate.disabled = true;
 
   function processChunk() {
-    const end = Math.min(processed + chunkSize, totalRows);
+    try {
+      const end = Math.min(processed + chunkSize, totalRows);
 
-    for (let i = processed; i < end; i++) {
-      result[i] = transformRow(AppState.parsedRows[i], params, conditions);
-    }
-    processed = end;
-    els.infoProcessed.textContent = processed.toLocaleString('ru-RU');
+      for (let i = processed; i < end; i++) {
+        result[i] = transformRow(AppState.parsedRows[i], params, conditions);
+      }
+      processed = end;
+      els.infoProcessed.textContent = processed.toLocaleString('ru-RU');
 
-    if (processed < totalRows) {
-      showStatus(
-        `Расчёт: ${processed.toLocaleString('ru-RU')} / ${totalRows.toLocaleString('ru-RU')} строк…`,
-        'processing'
-      );
-      setTimeout(processChunk, 0);
-    } else {
-      onCalculateDone(result);
+      if (processed < totalRows) {
+        showStatus(
+          `Расчёт: ${processed.toLocaleString('ru-RU')} / ${totalRows.toLocaleString('ru-RU')} строк…`,
+          'processing'
+        );
+        setTimeout(processChunk, 0);
+      } else {
+        onCalculateDone(result);
+      }
+    } catch (err) {
+      console.error('[PsCalc] Ошибка во время расчёта:', err);
+      showError('Ошибка расчёта: ' + err.message);
+      hideStatus();
+      els.btnCalculate.disabled = false;
     }
   }
 
@@ -421,7 +450,18 @@ function handleDownload(event) {
     return;
   }
 
+  const exportColumns = ColumnMappingUI.getExportColumns();
+
+  console.table(exportColumns);
+  console.log('[PsCalc Export] enabled columns:', exportColumns.length);
+
+  if (!exportColumns || !exportColumns.length) {
+    showError('Выберите хотя бы одну колонку для выгрузки Excel');
+    return;
+  }
+
   try {
+    hideError();
     const now = new Date();
     const yyyy = now.getFullYear();
     const mm = String(now.getMonth() + 1).padStart(2, '0');
@@ -430,7 +470,7 @@ function handleDownload(event) {
     const min = String(now.getMinutes()).padStart(2, '0');
     const fileName = `PsCalc_Результат_${yyyy}-${mm}-${dd}_${hh}-${min}.xlsx`;
 
-    Exporter.exportToXlsx(AppState.resultRows, fileName);
+    Exporter.exportToXlsx(AppState.resultRows, fileName, exportColumns);
     showStatus(`Файл "${fileName}" скачан.`, 'done');
   } catch (err) {
     showError('Ошибка при создании Excel: ' + err.message);
@@ -447,13 +487,14 @@ function init() {
   initDropZone();
   initTabs();
 
+  // Панель сопоставления колонок
+  if (window.ColumnMappingUI) ColumnMappingUI.init();
+
   // Конструктор условий
   ConditionUI.init(() => {
-    // При изменении условий сбрасываем результат (он устарел)
     if (AppState.resultReady) {
-      resetResultState();
-      switchTab('original');
-      showStatus('Условия изменены — повторите расчёт.', 'ready');
+      AppState.resultReady = false;
+      showStatus('Условия изменены — нажмите «Выполнить расчёт».', 'ready');
     }
   });
 

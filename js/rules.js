@@ -23,11 +23,12 @@ const Rules = (() => {
    *   'depositor' — из исходного поля "depositor"
    *   'manual'    — из параметра params.clientManualValue
    */
-  function getClient(row, params) {
+  function getClient(row, params, clientHeaderName) {
     if (params.clientSource === 'manual') {
       return params.clientManualValue || '';
     }
-    return row['depositor'] || '';
+    const h = clientHeaderName || 'depositor';
+    return row[h] !== undefined ? row[h] : (row['depositor'] || row['Клиент'] || '');
   }
 
   return { getWarehouse, getClient };

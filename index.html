@@ -16,7 +16,7 @@
         <div class="app-logo" aria-hidden="true">📦</div>
         <div>
           <div class="app-title">PsCalc</div>
-          <div class="app-subtitle">Складской CSV-процессор · Локальная версия</div>
+          <div class="app-subtitle">Складской CSV-процессор · Локальная версия | By Neelov Dmitry</div>
         </div>
       </div>
       <div class="header-clock" id="header-clock">
@@ -36,6 +36,11 @@
   <button class="drawer-tab drawer-tab-left" id="tab-drawer-left" type="button" aria-expanded="false" aria-controls="drawer-left" aria-label="Открыть настройки и загрузку">
     <span class="tab-icon" aria-hidden="true">⚙️</span>
     <span class="tab-text">Настройки</span>
+  </button>
+
+  <button class="drawer-tab drawer-tab-left" id="tab-drawer-columns" type="button" style="top: 190px;" aria-expanded="false" aria-controls="drawer-columns" aria-label="Открыть колонки и соответствия">
+    <span class="tab-icon" aria-hidden="true">📊</span>
+    <span class="tab-text">Колонки</span>
   </button>
 
   <button class="drawer-tab drawer-tab-right" id="tab-drawer-right" type="button" aria-expanded="false" aria-controls="drawer-right" aria-label="Открыть условия">
@@ -160,6 +165,17 @@
         </div>
       </section>
 
+    </div>
+  </aside>
+
+  <!-- ПАНЕЛЬ КОЛОНОК И СООТВЕТСТВИЙ -->
+  <aside class="drawer drawer-left drawer-columns-panel" id="drawer-columns" aria-hidden="true" aria-labelledby="drawer-columns-title">
+    <div class="drawer-header">
+      <h2 class="drawer-title" id="drawer-columns-title">Колонки и соответствия</h2>
+      <button class="btn-close-drawer" type="button" aria-label="Закрыть панель колонок">✕</button>
+    </div>
+    <div class="drawer-content">
+      <div id="column-mapping-container"></div>
     </div>
   </aside>
 
@@ -288,6 +304,7 @@
   <script src="js/normalizer.js"></script>
   <script src="js/rules.js"></script>
   <script src="js/transformer.js"></script>
+  <script src="js/columnMappingUI.js"></script>
   <script src="js/conditionEngine.js"></script>
   <script src="js/conditionUI.js"></script>
   <script src="js/csvParser.js"></script>

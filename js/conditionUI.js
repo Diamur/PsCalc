@@ -541,8 +541,9 @@ const ConditionUI = (() => {
       <div class="cond-row">
         <label class="cond-label">РЕЗУЛЬТАТ</label>
         <input class="cond-input" type="text" value="${resultValue}"
-          placeholder="Значение для записи"
+          placeholder="Например: [v]-DUET"
           onchange="ConditionUI._setCompareResultValue('${cond.id}', this.value)">
+        <span class="cond-hint-inline"><code>[v]</code> — вставить исходное значение ячейки (например: <code>[v]-DUET</code>)</span>
       </div>
     `;
   }
@@ -551,11 +552,22 @@ const ConditionUI = (() => {
   // ПОСТРОИТЕЛИ OPTION-ЭЛЕМЕНТОВ
   // ================================================================
 
+  function getEffectiveTargetColumns() {
+    if (typeof ColumnMappingUI !== 'undefined' && typeof ColumnMappingUI.getAllResultColumns === 'function') {
+      return ColumnMappingUI.getAllResultColumns();
+    }
+    if (typeof ColumnMappingUI !== 'undefined' && typeof ColumnMappingUI.getOutputCols === 'function') {
+      return ColumnMappingUI.getOutputCols();
+    }
+    return typeof OUTPUT_COLUMNS !== 'undefined' ? OUTPUT_COLUMNS : [];
+  }
+
   function buildSourceOptions(selected) {
     let html = '';
 
+    const effectiveCols = getEffectiveTargetColumns();
     const isHeaderPresent = csvHeaders.includes(selected);
-    const isOutputPresent = typeof OUTPUT_COLUMNS !== 'undefined' && OUTPUT_COLUMNS.some(col => col.key === selected && col.key !== 'emptyColumn1' && col.key !== 'emptyColumn2');
+    const isOutputPresent = effectiveCols.some(col => col.key === selected && col.key !== 'emptyColumn1' && col.key !== 'emptyColumn2');
     const isMissingField = selected && !isHeaderPresent && !isOutputPresent;
 
     // Группа 1: исходные поля CSV (динамические)
@@ -576,11 +588,9 @@ const ConditionUI = (() => {
 
     // Группа 2: рассчитанные поля (результаты предыдущих условий)
     html += '<optgroup label="Рассчитанные поля (для цепочки)">';
-    if (typeof OUTPUT_COLUMNS !== 'undefined') {
-      for (const col of OUTPUT_COLUMNS) {
-        if (col.key === 'emptyColumn1' || col.key === 'emptyColumn2') continue;
-        html += `<option value="${escAttr(col.key)}" ${col.key === selected ? 'selected' : ''}>${escHtml(col.label)}</option>`;
-      }
+    for (const col of effectiveCols) {
+      if (col.key === 'emptyColumn1' || col.key === 'emptyColumn2') continue;
+      html += `<option value="${escAttr(col.key)}" ${col.key === selected ? 'selected' : ''}>${escHtml(col.label || col.key)}</option>`;
     }
     html += '</optgroup>';
 
@@ -594,10 +604,11 @@ const ConditionUI = (() => {
   }
 
   function buildTargetOptions(selected) {
-    return OUTPUT_COLUMNS
+    const effectiveCols = getEffectiveTargetColumns();
+    return effectiveCols
       .filter(col => col.key !== 'emptyColumn1' && col.key !== 'emptyColumn2')
       .map(col =>
-        `<option value="${escAttr(col.key)}" ${col.key === selected ? 'selected' : ''}>${escHtml(col.label)}</option>`
+        `<option value="${escAttr(col.key)}" ${col.key === selected ? 'selected' : ''}>${escHtml(col.label || col.key)}</option>`
       ).join('');
   }
 
