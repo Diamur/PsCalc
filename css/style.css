@@ -939,6 +939,56 @@ body {
   font-weight: 600;
   color: var(--text-primary);
   flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.cond-sys-title {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.cond-custom-name {
+  font-weight: 600;
+  color: var(--accent);
+  margin-left: 2px;
+}
+
+.cond-edit-title-btn {
+  background: none;
+  border: none;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 0 3px;
+  opacity: 0.55;
+  transition: opacity var(--transition), transform var(--transition);
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-secondary);
+}
+
+.cond-edit-title-btn:hover {
+  opacity: 1;
+  color: var(--accent);
+  transform: scale(1.18);
+}
+
+.cond-title-input {
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  padding: 1px 6px;
+  height: 22px;
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent-glow);
+  width: 150px;
+  margin-left: 2px;
 }
 
 .condition-header-btns {

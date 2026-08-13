@@ -395,13 +395,24 @@ const ConditionUI = (() => {
       summaryContent = `<small class="cond-collapsed-summary">(${escHtml(disabledText)})</small>`;
     }
 
+    const hasCustomName = cond.customName && cond.customName.trim();
+    const customNameHtml = hasCustomName
+      ? `<span class="cond-custom-name">— ${escHtml(cond.customName.trim())}</span>`
+      : '';
+
     card.innerHTML = `
       <div class="condition-header" onclick="ConditionUI._toggleCollapse('${cond.id}', event)">
         <input type="checkbox" class="cond-enable-checkbox" title="Выполнять это условие"
           ${isEnabled ? 'checked' : ''}
           onclick="ConditionUI._toggleEnable('${cond.id}', event)" />
         <div class="condition-badge">${num}</div>
-        <span class="condition-title">Условие ${num} ${summaryContent}</span>
+        <span class="condition-title">
+          <span class="cond-sys-title">Условие ${num}</span>
+          <button type="button" class="cond-edit-title-btn" title="Добавить / изменить имя"
+            onclick="ConditionUI._startEditTitle('${cond.id}', event)">✎</button>
+          ${customNameHtml}
+          ${summaryContent}
+        </span>
         <div class="condition-header-btns">
           <button class="cond-toggle-btn" title="${isCollapsed ? 'Развернуть' : 'Свернуть'}"
             onclick="ConditionUI._toggleCollapse('${cond.id}', event)">${isCollapsed ? '▼' : '▲'}</button>
@@ -681,7 +692,7 @@ const ConditionUI = (() => {
 
   function _toggleCollapse(id, e) {
     if (e) {
-      if (e.target.closest('.cond-move-btn') || e.target.closest('.cond-delete-btn') || e.target.closest('.cond-enable-checkbox')) {
+      if (e.target.closest('.cond-move-btn') || e.target.closest('.cond-delete-btn') || e.target.closest('.cond-enable-checkbox') || e.target.closest('.cond-title-input') || e.target.closest('.cond-edit-title-btn')) {
         return;
       }
       e.stopPropagation();
@@ -697,6 +708,75 @@ const ConditionUI = (() => {
       notify();
       render();
     }
+  }
+
+  function getCondNum(condId) {
+    const idx = conditions.findIndex(c => c.id === condId);
+    return idx >= 0 ? idx + 1 : 1;
+  }
+
+  function _startEditTitle(condId, e) {
+    if (e && e.stopPropagation) e.stopPropagation();
+    const c = findCond(condId);
+    if (!c) return;
+
+    const card = document.querySelector(`.condition-card[data-id="${condId}"]`);
+    if (!card) return;
+
+    const editBtn = card.querySelector('.cond-edit-title-btn');
+    if (!editBtn) return;
+
+    let existingInput = card.querySelector('.cond-title-input');
+    if (existingInput) {
+      existingInput.focus();
+      return;
+    }
+
+    const customSpan = card.querySelector('.cond-custom-name');
+    if (customSpan) customSpan.style.display = 'none';
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'cond-title-input';
+    input.value = c.customName || '';
+    input.placeholder = 'Доп. название…';
+
+    input.addEventListener('click', ev => ev.stopPropagation());
+    input.addEventListener('dblclick', ev => ev.stopPropagation());
+
+    let isFinished = false;
+
+    const doSave = () => {
+      if (isFinished) return;
+      isFinished = true;
+      c.customName = input.value.trim();
+      notify();
+      render();
+    };
+
+    const doCancel = () => {
+      if (isFinished) return;
+      isFinished = true;
+      render();
+    };
+
+    input.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        doSave();
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        doCancel();
+      }
+    });
+
+    input.addEventListener('blur', () => {
+      doSave();
+    });
+
+    editBtn.insertAdjacentElement('afterend', input);
+    input.focus();
+    input.select();
   }
 
   function _moveUp(id, e) {
@@ -835,7 +915,7 @@ const ConditionUI = (() => {
     getCurrentProfileId: () => currentProfileId,
     addCondition, removeCondition, moveUp, moveDown, toggleCollapse, render,
     // Handlers for inline onclick
-    _toggleCollapse, _toggleEnable, _moveUp, _moveDown, _removeCondition,
+    _toggleCollapse, _toggleEnable, _startEditTitle, _moveUp, _moveDown, _removeCondition,
     _setSourceField, _setOperation, _setSeparator,
     _addOutput, _removeOutput,
     _setOutputType, _setOutputIndex, _setOutputTarget,
