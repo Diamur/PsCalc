@@ -96,6 +96,74 @@ const ConditionEngine = (() => {
     }
   }
 
+  function evalConditionMatch(workingRow, cond) {
+    const p = cond.parameters || {};
+    const patternVal = String(p.pattern ?? '').trim();
+    const cType = p.comparisonType || 'equals';
+
+    if (cond._cachedPattern !== patternVal || cond._cachedCType !== cType) {
+      cond._cachedPattern = patternVal;
+      cond._cachedCType = cType;
+      cond._compiledRegex = null;
+
+      const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      let regexStr = '';
+      if (cType === 'equals') {
+        if (patternVal.includes('*')) {
+          regexStr = '^' + patternVal.split('*').map(escapeRegex).join('[\\s\\S]*') + '$';
+        }
+      } else {
+        if (patternVal === '') {
+          regexStr = '';
+        } else if (patternVal.includes('*')) {
+          regexStr = '^' + patternVal.split('*').map(escapeRegex).join('[\\s\\S]*') + '$';
+        } else {
+          regexStr = escapeRegex(patternVal);
+        }
+      }
+      if (regexStr) {
+        try {
+          cond._compiledRegex = new RegExp(regexStr, 'i');
+        } catch(e) {
+          cond._compiledRegex = null;
+        }
+      }
+    }
+
+    const candidates = getAllFieldCandidates(workingRow, cond.sourceField);
+    let match = false;
+    let matchedVal = '';
+    const pLower = patternVal.toLowerCase();
+
+    for (let i = 0; i < candidates.length; i++) {
+      const srcVal = (candidates[i] !== undefined && candidates[i] !== null) ? String(candidates[i]) : '';
+      const sLower = srcVal.toLowerCase();
+
+      if (cType === 'equals') {
+        if (cond._compiledRegex) {
+          if (cond._compiledRegex.test(srcVal)) { match = true; matchedVal = srcVal; break; }
+        } else {
+          if (sLower === pLower) { match = true; matchedVal = srcVal; break; }
+          if (sLower.startsWith(pLower) && (sLower.length === pLower.length || sLower[pLower.length] === ' ' || sLower[pLower.length] === 'T')) {
+            match = true;
+            matchedVal = srcVal;
+            break;
+          }
+        }
+      } else if (cType === 'contains') {
+        if (patternVal === '') { match = true; matchedVal = srcVal; break; }
+        if (cond._compiledRegex && cond._compiledRegex.test(srcVal)) { match = true; matchedVal = srcVal; break; }
+      } else if (cType === 'notContains') {
+        if (patternVal === '') { match = false; break; }
+        if (cond._compiledRegex) {
+          if (!cond._compiledRegex.test(srcVal)) { match = true; matchedVal = srcVal; break; }
+        }
+      }
+    }
+
+    return { match, matchedVal };
+  }
+
   const OPERATIONS = {
 
     /**
@@ -132,72 +200,10 @@ const ConditionEngine = (() => {
       const p = cond.parameters || {};
       if (!p.targetField) return;
 
-      const patternVal = String(p.pattern ?? '').trim();
-      const cType = p.comparisonType || 'equals';
-      const resultVal = p.resultValue !== undefined ? String(p.resultValue) : '';
-
-      if (cond._cachedPattern !== patternVal || cond._cachedCType !== cType) {
-        cond._cachedPattern = patternVal;
-        cond._cachedCType = cType;
-        cond._compiledRegex = null;
-
-        const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        let regexStr = '';
-        if (cType === 'equals') {
-          if (patternVal.includes('*')) {
-            regexStr = '^' + patternVal.split('*').map(escapeRegex).join('[\\s\\S]*') + '$';
-          }
-        } else {
-          if (patternVal === '') {
-            regexStr = '';
-          } else if (patternVal.includes('*')) {
-            regexStr = '^' + patternVal.split('*').map(escapeRegex).join('[\\s\\S]*') + '$';
-          } else {
-            regexStr = escapeRegex(patternVal);
-          }
-        }
-        if (regexStr) {
-          try {
-            cond._compiledRegex = new RegExp(regexStr, 'i');
-          } catch(e) {
-            cond._compiledRegex = null;
-          }
-        }
-      }
-
-      const candidates = getAllFieldCandidates(workingRow, cond.sourceField);
-      let match = false;
-      let matchedVal = '';
-      const pLower = patternVal.toLowerCase();
-
-      for (let i = 0; i < candidates.length; i++) {
-        const srcVal = candidates[i];
-        const sLower = srcVal.toLowerCase();
-
-        if (cType === 'equals') {
-          if (cond._compiledRegex) {
-            if (cond._compiledRegex.test(srcVal)) { match = true; matchedVal = srcVal; break; }
-          } else {
-            if (sLower === pLower) { match = true; matchedVal = srcVal; break; }
-            if (sLower.startsWith(pLower) && (sLower.length === pLower.length || sLower[pLower.length] === ' ' || sLower[pLower.length] === 'T')) {
-              match = true;
-              matchedVal = srcVal;
-              break;
-            }
-          }
-        } else if (cType === 'contains') {
-          if (patternVal === '') { match = true; matchedVal = srcVal; break; }
-          if (cond._compiledRegex && cond._compiledRegex.test(srcVal)) { match = true; matchedVal = srcVal; break; }
-        } else if (cType === 'notContains') {
-          if (patternVal === '') { match = false; break; }
-          if (cond._compiledRegex) {
-            if (!cond._compiledRegex.test(srcVal)) { match = true; matchedVal = srcVal; break; }
-          }
-        }
-      }
+      const { match, matchedVal } = evalConditionMatch(workingRow, cond);
 
       if (match) {
-        let finalVal = resultVal;
+        let finalVal = p.resultValue !== undefined ? String(p.resultValue) : '';
         if (finalVal.includes('[v]') || finalVal.includes('[V]')) {
           const valToUse = (matchedVal !== undefined && matchedVal !== null) ? matchedVal : getFieldValue(workingRow, cond.sourceField);
           finalVal = finalVal.replace(/\[v\]/gi, () => valToUse);
@@ -205,10 +211,28 @@ const ConditionEngine = (() => {
         setFieldValue(workingRow, p.targetField, finalVal);
       }
     },
+
+    /**
+     * 'deleteRow' — удаление строки по совпадению шаблона.
+     */
+    'deleteRow': function(workingRow, cond) {
+      const { match } = evalConditionMatch(workingRow, cond);
+      if (match) {
+        workingRow._deleted = true;
+      }
+    },
   };
 
   function registerOperation(name, fn) {
     OPERATIONS[name] = fn;
+  }
+
+  function resetStats(conditions) {
+    if (Array.isArray(conditions)) {
+      conditions.forEach(cond => {
+        cond._deletedCount = 0;
+      });
+    }
   }
 
   function execute(sourceRow, conditions) {
@@ -233,6 +257,10 @@ const ConditionEngine = (() => {
 
       try {
         op(workingRow, cond);
+        if (workingRow._deleted) {
+          cond._deletedCount = (cond._deletedCount || 0) + 1;
+          return null;
+        }
       } catch (err) {
         console.error(`ConditionEngine: ошибка в условии "${cond.id}" (${cond.operation}):`, err);
       }
@@ -245,5 +273,5 @@ const ConditionEngine = (() => {
     return Object.keys(OPERATIONS);
   }
 
-  return { execute, registerOperation, getOperationNames, getFieldValue, setFieldValue, getAllFieldCandidates };
+  return { execute, registerOperation, getOperationNames, getFieldValue, setFieldValue, getAllFieldCandidates, evalConditionMatch, resetStats };
 })();

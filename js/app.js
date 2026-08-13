@@ -361,10 +361,15 @@ function handleCalculate() {
     clientManualValue: CONFIG.clientManualValue,
   };
   const conditions = ConditionUI.getConditions(); // текущий порядок и настройки
+  if (window.ConditionEngine && typeof window.ConditionEngine.resetStats === 'function') {
+    window.ConditionEngine.resetStats(conditions);
+  } else {
+    conditions.forEach(c => { c._deletedCount = 0; });
+  }
 
   const totalRows  = AppState.parsedRows.length;
   const chunkSize  = CONFIG.chunkSize;
-  const result     = new Array(totalRows);
+  const result     = [];
   let processed    = 0;
 
   els.infoProcessed.textContent = '0';
@@ -376,7 +381,10 @@ function handleCalculate() {
       const end = Math.min(processed + chunkSize, totalRows);
 
       for (let i = processed; i < end; i++) {
-        result[i] = transformRow(AppState.parsedRows[i], params, conditions);
+        const row = transformRow(AppState.parsedRows[i], params, conditions);
+        if (row !== null && row !== undefined) {
+          result.push(row);
+        }
       }
       processed = end;
       els.infoProcessed.textContent = processed.toLocaleString('ru-RU');
@@ -430,10 +438,24 @@ function onCalculateDone(result) {
   if (els.downloadBar) els.downloadBar.style.display = '';
 
   els.btnCalculate.disabled = false;
-  showStatus(
-    `Расчёт завершён. Обработано ${result.length.toLocaleString('ru-RU')} строк.`,
-    'done'
-  );
+
+  const conditions = ConditionUI.getConditions();
+  const deleteReports = [];
+  conditions.forEach((cond, idx) => {
+    if (cond.operation === 'deleteRow' || (cond._deletedCount && cond._deletedCount > 0)) {
+      const count = cond._deletedCount || 0;
+      const msg = `Условие ${idx + 1}: удалено ${count} строк`;
+      deleteReports.push(msg);
+      console.log(`[PsCalc] ${msg}`);
+    }
+  });
+
+  let statusMsg = `Расчёт завершён. Итоговых строк: ${result.length.toLocaleString('ru-RU')}.`;
+  if (deleteReports.length > 0) {
+    statusMsg += ` (${deleteReports.join('; ')})`;
+  }
+
+  showStatus(statusMsg, 'done');
 }
 
 // ================================================================
