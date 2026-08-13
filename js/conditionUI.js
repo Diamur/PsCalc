@@ -395,10 +395,9 @@ const ConditionUI = (() => {
       summaryContent = `<small class="cond-collapsed-summary">(${escHtml(disabledText)})</small>`;
     }
 
-    const hasCustomName = cond.customName && cond.customName.trim();
-    const customNameHtml = hasCustomName
-      ? `<span class="cond-custom-name">— ${escHtml(cond.customName.trim())}</span>`
-      : '';
+    const rawName = (cond.name || cond.customName || '').trim();
+    const hasCustomName = !!rawName;
+    const displayName = hasCustomName ? rawName : `Условие ${num}`;
 
     card.innerHTML = `
       <div class="condition-header" onclick="ConditionUI._toggleCollapse('${cond.id}', event)">
@@ -407,10 +406,9 @@ const ConditionUI = (() => {
           onclick="ConditionUI._toggleEnable('${cond.id}', event)" />
         <div class="condition-badge">${num}</div>
         <span class="condition-title">
-          <span class="cond-sys-title">Условие ${num}</span>
-          <button type="button" class="cond-edit-title-btn" title="Добавить / изменить имя"
+          <span class="cond-name-text ${hasCustomName ? 'cond-custom-name' : ''}">${escHtml(displayName)}</span>
+          <button type="button" class="cond-edit-title-btn" title="Изменить имя условия"
             onclick="ConditionUI._startEditTitle('${cond.id}', event)">✎</button>
-          ${customNameHtml}
           ${summaryContent}
         </span>
         <div class="condition-header-btns">
@@ -724,7 +722,7 @@ const ConditionUI = (() => {
     if (!card) return;
 
     const editBtn = card.querySelector('.cond-edit-title-btn');
-    if (!editBtn) return;
+    const nameSpan = card.querySelector('.cond-name-text');
 
     let existingInput = card.querySelector('.cond-title-input');
     if (existingInput) {
@@ -732,14 +730,21 @@ const ConditionUI = (() => {
       return;
     }
 
-    const customSpan = card.querySelector('.cond-custom-name');
-    if (customSpan) customSpan.style.display = 'none';
+    const idx = conditions.findIndex(item => item.id === condId);
+    const num = idx >= 0 ? idx + 1 : 1;
+    const defaultName = `Условие ${num}`;
+
+    const currentName = (c.name || c.customName || '').trim();
+    const initialVal = currentName || defaultName;
+
+    if (nameSpan) nameSpan.style.display = 'none';
+    if (editBtn) editBtn.style.display = 'none';
 
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'cond-title-input';
-    input.value = c.customName || '';
-    input.placeholder = 'Доп. название…';
+    input.value = initialVal;
+    input.placeholder = defaultName;
 
     input.addEventListener('click', ev => ev.stopPropagation());
     input.addEventListener('dblclick', ev => ev.stopPropagation());
@@ -749,7 +754,14 @@ const ConditionUI = (() => {
     const doSave = () => {
       if (isFinished) return;
       isFinished = true;
-      c.customName = input.value.trim();
+      const val = input.value.trim();
+      if (!val || val === defaultName) {
+        c.name = '';
+        delete c.customName;
+      } else {
+        c.name = val;
+        c.customName = val;
+      }
       notify();
       render();
     };
@@ -774,7 +786,11 @@ const ConditionUI = (() => {
       doSave();
     });
 
-    editBtn.insertAdjacentElement('afterend', input);
+    if (nameSpan) {
+      nameSpan.insertAdjacentElement('beforebegin', input);
+    } else if (editBtn) {
+      editBtn.insertAdjacentElement('afterend', input);
+    }
     input.focus();
     input.select();
   }

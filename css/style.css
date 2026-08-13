@@ -944,15 +944,13 @@ body {
   gap: 3px;
 }
 
-.cond-sys-title {
+.cond-name-text {
   font-weight: 600;
   color: var(--text-primary);
 }
 
-.cond-custom-name {
-  font-weight: 600;
+.cond-name-text.cond-custom-name {
   color: var(--accent);
-  margin-left: 2px;
 }
 
 .cond-edit-title-btn {
