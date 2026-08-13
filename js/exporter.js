@@ -19,52 +19,28 @@ const Exporter = (() => {
   const NUMBER_KEYS = new Set(['qty', 'price', 'sum', 'availableQty']);
 
   /**
-   * Экспортирует полный массив итоговых строк в .xlsx и инициирует скачивание.
+   * Экспортирует массив итоговых строк в .xlsx и инициирует скачивание.
    *
-   * @param {Array<Object>} rows     — полный массив итоговых строк (все, не только preview)
-   * @param {string}        filename — имя входного CSV (для формирования имени выходного файла)
+   * @param {Array<Object>} rows          — полный массив итоговых строк
+   * @param {string}        filename      — имя входного CSV
+   * @param {Array<Object>} exportColumns — массив выбранных колонок для экспорта
    */
-  function exportToXlsx(rows, filename) {
+  function exportToXlsx(rows, filename, exportColumns) {
     if (!rows || rows.length === 0) {
       alert('Нет данных для экспорта. Выполните расчёт.');
       return;
     }
 
-    // ——— Строим AOA (Array of Arrays) ———
-    // Строка 0 — заголовки
-    const headerRow = OUTPUT_COLUMNS.map(col => col.label);
+    const headers = exportColumns.map(col => col.label);
+    const data = rows.map(row => exportColumns.map(col => row[col.key] ?? ''));
 
-    // Строки 1..N — данные
-    // Предварительно создаём типизированный массив для числовых полей
-    const aoa = new Array(rows.length + 1);
-    aoa[0] = headerRow;
+    console.log('[PsCalc Export] headers:', headers);
 
-    for (let i = 0; i < rows.length; i++) {
-      const row    = rows[i];
-      const rowArr = new Array(OUTPUT_COLUMNS.length);
-
-      for (let c = 0; c < OUTPUT_COLUMNS.length; c++) {
-        const col = OUTPUT_COLUMNS[c];
-        const val = row[col.key];
-
-        if (TEXT_KEYS.has(col.key)) {
-          // Принудительно строка, даже если значение числовое
-          rowArr[c] = val !== null && val !== undefined ? String(val) : '';
-        } else if (NUMBER_KEYS.has(col.key)) {
-          rowArr[c] = (val !== null && val !== undefined && val !== '') ? Number(val) : 0;
-        } else {
-          rowArr[c] = (val !== null && val !== undefined) ? val : '';
-        }
-      }
-
-      aoa[i + 1] = rowArr;
-    }
-
-    // ——— Создаём лист SheetJS ———
+    const aoa = [headers, ...data];
     const ws = XLSX.utils.aoa_to_sheet(aoa);
 
     // ——— Применяем форматы к каждой ячейке данных ———
-    OUTPUT_COLUMNS.forEach((col, colIdx) => {
+    exportColumns.forEach((col, colIdx) => {
       const colLetter = indexToColLetter(colIdx);
 
       if (TEXT_KEYS.has(col.key)) {
@@ -91,8 +67,8 @@ const Exporter = (() => {
     });
 
     // ——— Ширина колонок ———
-    ws['!cols'] = OUTPUT_COLUMNS.map(col => ({
-      wch: Math.max(col.label.length + 2, 14),
+    ws['!cols'] = exportColumns.map(col => ({
+      wch: Math.max((col.label || '').length + 2, 14),
     }));
 
     // ——— Создаём книгу и скачиваем ———

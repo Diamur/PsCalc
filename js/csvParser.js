@@ -101,7 +101,13 @@ const CsvParser = (() => {
 
         // Парсим заголовки
         const rawHeaders = parseLine(lines[0], delimiter);
-        const headers    = rawHeaders.map(Normalizer.normalizeHeader);
+        let emptyHeaderCounter = 0;
+        const headers = rawHeaders.map(rawH => {
+          const norm = Normalizer.normalizeHeader(rawH);
+          if (norm !== '') return norm;
+          emptyHeaderCounter++;
+          return emptyHeaderCounter === 1 ? '(без названия)' : `(без названия) ${emptyHeaderCounter}`;
+        });
 
         if (headers.length === 0 || (headers.length === 1 && headers[0] === '')) {
           reject(new Error('Не удалось прочитать заголовки CSV. Проверьте формат файла.'));

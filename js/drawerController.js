@@ -2,9 +2,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const backdrop = document.getElementById('drawer-backdrop');
   const drawerLeft = document.getElementById('drawer-left');
   const drawerRight = document.getElementById('drawer-right');
+  const drawerColumns = document.getElementById('drawer-columns');
   
   const tabLeft = document.getElementById('tab-drawer-left');
   const tabRight = document.getElementById('tab-drawer-right');
+  const tabColumns = document.getElementById('tab-drawer-columns');
 
   let activeDrawer = null;
 
@@ -25,12 +27,24 @@ document.addEventListener('DOMContentLoaded', () => {
       tabLeft.setAttribute('aria-expanded', 'true');
       const closeBtn = drawerLeft.querySelector('.btn-close-drawer');
       if (closeBtn) closeBtn.focus();
-    } else {
+    } else if (side === 'right') {
       drawerRight.classList.add('open');
       drawerRight.setAttribute('aria-hidden', 'false');
       tabRight.classList.add('hidden');
       tabRight.setAttribute('aria-expanded', 'true');
       const closeBtn = drawerRight.querySelector('.btn-close-drawer');
+      if (closeBtn) closeBtn.focus();
+    } else if (side === 'columns') {
+      if (window.ColumnMappingUI) window.ColumnMappingUI.render();
+      if (drawerColumns) {
+        drawerColumns.classList.add('open');
+        drawerColumns.setAttribute('aria-hidden', 'false');
+      }
+      if (tabColumns) {
+        tabColumns.classList.add('hidden');
+        tabColumns.setAttribute('aria-expanded', 'true');
+      }
+      const closeBtn = drawerColumns ? drawerColumns.querySelector('.btn-close-drawer') : null;
       if (closeBtn) closeBtn.focus();
     }
   }
@@ -48,12 +62,22 @@ document.addEventListener('DOMContentLoaded', () => {
       tabLeft.classList.remove('hidden');
       tabLeft.setAttribute('aria-expanded', 'false');
       tabLeft.focus();
-    } else {
+    } else if (side === 'right') {
       drawerRight.classList.remove('open');
       drawerRight.setAttribute('aria-hidden', 'true');
       tabRight.classList.remove('hidden');
       tabRight.setAttribute('aria-expanded', 'false');
       tabRight.focus();
+    } else if (side === 'columns') {
+      if (drawerColumns) {
+        drawerColumns.classList.remove('open');
+        drawerColumns.setAttribute('aria-hidden', 'true');
+      }
+      if (tabColumns) {
+        tabColumns.classList.remove('hidden');
+        tabColumns.setAttribute('aria-expanded', 'false');
+        tabColumns.focus();
+      }
     }
   }
 
@@ -75,6 +99,13 @@ document.addEventListener('DOMContentLoaded', () => {
     tabRight.addEventListener('click', () => {
       if (activeDrawer === 'right') closeDrawer('right');
       else openDrawer('right');
+    });
+  }
+
+  if (tabColumns) {
+    tabColumns.addEventListener('click', () => {
+      if (activeDrawer === 'columns') closeDrawer('columns');
+      else openDrawer('columns');
     });
   }
 
