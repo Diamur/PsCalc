@@ -25,6 +25,27 @@ const ConditionUI = (() => {
   const PROFILES_STORAGE_KEY = 'pscalc.conditionProfiles.v1';
   let currentProfileId = null;
 
+  /**
+   * Очищает объект условия от временных служебных полей (начинающихся с "_").
+   * @param {Object} cond
+   * @returns {Object}
+   */
+  function sanitizeCondition(cond) {
+    if (!cond || typeof cond !== 'object') return cond;
+    const clean = Object.assign({}, cond);
+    for (const key of Object.keys(clean)) {
+      if (key.startsWith('_')) {
+        delete clean[key];
+      }
+    }
+    return clean;
+  }
+
+  function sanitizeConditions(conds) {
+    if (!Array.isArray(conds)) return [];
+    return conds.map(sanitizeCondition);
+  }
+
   // ================================================================
   // ПРОФИЛИ УСЛОВИЙ (localStorage)
   // ================================================================
@@ -73,7 +94,7 @@ const ConditionUI = (() => {
       if (idx >= 0) {
         profiles[idx].name = trimmedName;
         profiles[idx].updatedAt = now;
-        profiles[idx].conditions = JSON.parse(JSON.stringify(conditions));
+        profiles[idx].conditions = sanitizeConditions(JSON.parse(JSON.stringify(conditions)));
         profileObj = profiles[idx];
       }
     }
@@ -85,7 +106,7 @@ const ConditionUI = (() => {
         name: trimmedName,
         createdAt: now,
         updatedAt: now,
-        conditions: JSON.parse(JSON.stringify(conditions))
+        conditions: sanitizeConditions(JSON.parse(JSON.stringify(conditions)))
       };
       profiles.push(profileObj);
     }
@@ -111,7 +132,9 @@ const ConditionUI = (() => {
       return null;
     }
 
-    conditions = JSON.parse(JSON.stringify(target.conditions || []));
+    conditions = sanitizeConditions(JSON.parse(JSON.stringify(target.conditions || [])));
+    console.log('[PsCalc profile loaded]', structuredClone(conditions));
+
     currentProfileId = id;
     render();
     notify();
@@ -306,13 +329,15 @@ const ConditionUI = (() => {
   function addCondition() {
     const opName = Object.keys(OPERATION_DEFS)[0];
     const opDef  = OPERATION_DEFS[opName];
-    conditions.push({
+    const newCondition = {
       id:          uid(),
       enabled:     true,
       sourceField: csvHeaders[0] || '',
       operation:   opName,
       parameters:  opDef.defaultParameters(),
-    });
+    };
+    conditions.push(newCondition);
+    console.log('[PsCalc new condition]', structuredClone(newCondition));
     render();
     notify();
 

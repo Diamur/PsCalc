@@ -101,7 +101,9 @@ const ConditionEngine = (() => {
     const patternVal = String(p.pattern ?? '').trim();
     const cType = p.comparisonType || 'equals';
 
-    if (cond._cachedPattern !== patternVal || cond._cachedCType !== cType) {
+    const isRegexInvalid = cond._compiledRegex && !(cond._compiledRegex instanceof RegExp);
+
+    if (cond._cachedPattern !== patternVal || cond._cachedCType !== cType || isRegexInvalid) {
       cond._cachedPattern = patternVal;
       cond._cachedCType = cType;
       cond._compiledRegex = null;
